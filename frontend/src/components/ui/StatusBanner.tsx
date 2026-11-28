@@ -5,7 +5,7 @@ interface StatusBannerProps {
 
 const toneClasses: Record<StatusBannerProps["tone"], string> = {
   error: "bg-danger-soft text-danger border-danger/20",
-  success: "bg-accent-soft text-accent-dark border-accent/20",
+  success: "bg-accent-soft text-accent-dark border-accent/20 dark:text-accent",
   warning: "bg-warning-soft text-warning border-warning/20",
   info: "bg-canvas text-ink border-border",
 };
