@@ -29,6 +29,9 @@ class Job(Base):
     # Full transcript text produced during transcription, persisted for the Raw Transcript tab.
     transcript_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     media_duration_seconds: Mapped[int | None] = mapped_column(nullable=True)
+    # Bytes of the uploaded video + transcript file, read from storage (R2 or local disk) and cached here
+    # so the Storage meter doesn't have to ask R2 about every file on every page load.
+    upload_size_bytes: Mapped[int | None] = mapped_column(sa.BigInteger, nullable=True)
     transcription_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
     summary_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # Object key of a user-uploaded transcript file (VTT/SRT/DOCX/TXT). When set, the pipeline parses

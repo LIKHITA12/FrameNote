@@ -29,6 +29,17 @@ from app.services.usage import ensure_job_creation_allowed, job_duration_seconds
 from app.services.transcript_import import SUPPORTED_EXTENSIONS
 
 
+def _stored_bytes(*object_keys: str | None) -> int | None:
+    """Total size of a new job's uploaded files, for the Storage meter. None means "measure later"."""
+    from app.services.storage import uploaded_object_size
+
+    keys = [key for key in object_keys if key]
+    if not keys:
+        return 0
+    sizes = [uploaded_object_size(key) for key in keys]
+    return None if any(size is None for size in sizes) else sum(sizes)
+
+
 def create_job_record(
     db: Session, payload: JobCreateRequest, owner: User, is_pipeline_run: bool = False
 ) -> Job:
@@ -62,6 +73,7 @@ def create_job_record(
 
     job = Job(
         owner_id=owner.id,
+        upload_size_bytes=_stored_bytes(payload.upload_object_key, transcript_object_key),
         source_type=payload.source_type,
         source_url=payload.source_url,
         file_name=payload.file_name,

@@ -6,13 +6,11 @@ Powers the Settings tier card, the sidebar quota meter, and the Pricing page's "
 import json
 from calendar import monthrange
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
-from app.core.config import settings as app_settings
 from app.models.job import Job
 from app.models.user import User
 from app.schemas.settings import UsageMeter, UsageSummaryResponse
@@ -97,14 +95,29 @@ def job_duration_seconds(job: Job) -> int | None:
     return int(seconds) if seconds > 0 else None
 
 
-def _upload_bytes(job: Job) -> int:
-    if not job.upload_object_key:
+def job_upload_bytes(job: Job) -> int | None:
+    """Bytes stored for a job's uploaded video and transcript file, or None if storage can't be read."""
+    from app.services.storage import uploaded_object_size
+
+    keys = [key for key in (job.upload_object_key, job.transcript_object_key) if key]
+    if not keys:
         return 0
-    try:
-        path = Path(app_settings.local_upload_dir) / job.upload_object_key
-        return path.stat().st_size if path.is_file() else 0
-    except OSError:
-        return 0
+    sizes = [uploaded_object_size(key) for key in keys]
+    if any(size is None for size in sizes):
+        return None
+    return sum(size or 0 for size in sizes)
+
+
+def _upload_bytes(job: Job) -> tuple[int, bool]:
+    """(bytes, changed): uses the cached size, measuring and caching it the first time."""
+    if job.upload_size_bytes is not None:
+        return job.upload_size_bytes, False
+    measured = job_upload_bytes(job)
+    if measured is None:
+        # Storage unreachable right now: show 0 for this file and try again next time.
+        return 0, False
+    job.upload_size_bytes = measured
+    return measured, True
 
 
 def _average_turn_ratio(jobs: list[Job]) -> float:
@@ -139,11 +152,11 @@ def _average_turn_ratio(jobs: list[Job]) -> float:
     return max(0.01, round(sum(ratios) / len(ratios), 2))
 
 
-def _meter(used: float, limit: float | None, unit: str) -> UsageMeter:
+def _meter(used: float, limit: float | None, unit: str, digits: int = 1) -> UsageMeter:
     if limit is None or limit <= 0:
-        return UsageMeter(used=round(used, 1), limit=None, unit=unit, percent=0)
+        return UsageMeter(used=round(used, digits), limit=None, unit=unit, percent=0)
     percent = min(100.0, round((used / limit) * 100, 1))
-    return UsageMeter(used=round(used, 1), limit=limit, unit=unit, percent=percent)
+    return UsageMeter(used=round(used, digits), limit=limit, unit=unit, percent=percent)
 
 
 def build_usage_summary(db: Session, user: User) -> UsageSummaryResponse:
@@ -161,8 +174,11 @@ def build_usage_summary(db: Session, user: User) -> UsageSummaryResponse:
     videos_this_period = 0
     insights_total = 0
 
+    sizes_backfilled = False
     for job in jobs:
-        total_bytes += _upload_bytes(job)
+        job_bytes, changed = _upload_bytes(job)
+        total_bytes += job_bytes
+        sizes_backfilled = sizes_backfilled or changed
         insights_total += job_insight_count(job)
 
         created = job.created_at
@@ -176,6 +192,9 @@ def build_usage_summary(db: Session, user: User) -> UsageSummaryResponse:
 
     hours_used = period_seconds / 3600
     storage_used_gb = total_bytes / (1024**3)
+    if sizes_backfilled:
+        # Older jobs created before sizes were recorded are measured once and remembered.
+        db.commit()
 
     avg_turn_ratio = _average_turn_ratio(jobs)
 
@@ -188,7 +207,7 @@ def build_usage_summary(db: Session, user: User) -> UsageSummaryResponse:
         plan_price_monthly=int(quota["price"]) if quota["price"] is not None else None,
         subscription_status=subscription.status,
         transcription_hours=_meter(hours_used, quota["hours"], "hrs"),
-        storage_gb=_meter(storage_used_gb, quota["storage_gb"], "GB"),
+        storage_gb=_meter(storage_used_gb, quota["storage_gb"], "GB", digits=2),  # 50 MB of 0.5 GB shows, not "0.0"
         videos_processed=videos_this_period,
         insights_extracted=insights_total,
         avg_turn_ratio=avg_turn_ratio,

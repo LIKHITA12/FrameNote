@@ -4,11 +4,17 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useState } from "react";
 
+import { AuthShell } from "@/components/AuthShell";
 import { confirmPasswordReset } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { FormField } from "@/components/ui/FormField";
 import { StatusBanner } from "@/components/ui/StatusBanner";
+
+const NEW_PASSWORD_STEPS = [
+  { title: "At least 8 characters", text: "Longer is stronger; a short phrase works well." },
+  { title: "Make it unique", text: "Don't reuse a password from another site." },
+  { title: "Sign in again", text: "Your notes and exports are waiting for you." },
+];
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -48,53 +54,77 @@ function ResetPasswordForm() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-sm animate-fade-in-up">
-        <h1 className="text-xl font-semibold text-ink">Choose a new password</h1>
+    <AuthShell
+      eyebrow="Account recovery"
+      title="Choose a new password"
+      subtitle="Pick a new password for your FrameNote account."
+      heroTitle={
+        <>
+          Almost there.{" "}
+          <span className="underline decoration-brand-light/50 decoration-4 underline-offset-4">Set it and go.</span>
+        </>
+      }
+      heroText="Choose a strong new password. Once it's saved, sign in and everything is right where you left it."
+      heroSteps={NEW_PASSWORD_STEPS}
+    >
+      {!token && !done ? (
+        <div className="mb-4">
+          <StatusBanner tone="warning">
+            This page needs the link from your reset email.{" "}
+            <Link href="/forgot-password" className="font-semibold underline">
+              Request a new link
+            </Link>
+            .
+          </StatusBanner>
+        </div>
+      ) : null}
 
-        {done ? (
-          <>
-            <div className="mt-4">
-              <StatusBanner tone="success">Password updated. You can now log in.</StatusBanner>
+      {done ? (
+        <div className="flex flex-col gap-4">
+          <StatusBanner tone="success">Password updated. You can now sign in with your new password.</StatusBanner>
+          <Button type="button" variant="brand" fullWidth className="rounded-lg" onClick={() => (window.location.href = "/login")}>
+            Go to sign in
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-2">
+          {error ? (
+            <div className="mb-2">
+              <StatusBanner tone="error">{error}</StatusBanner>
             </div>
-            <div className="mt-4">
-              <Button onClick={() => (window.location.href = "/login")} fullWidth>
-                Back to sign in
-              </Button>
-            </div>
-          </>
-        ) : (
-          <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-3">
-            {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}
-            <FormField
-              label="New password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-            <FormField
-              label="Confirm new password"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              required
-            />
-            <Button type="submit" loading={submitting} fullWidth>
-              {submitting ? "Updating…" : "Update password"}
-            </Button>
-          </form>
-        )}
+          ) : null}
+          <FormField
+            label="New password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            disabled={submitting}
+            className="focus:!border-brand focus:!ring-brand/30"
+            required
+          />
+          <FormField
+            label="Confirm new password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            disabled={submitting}
+            className="focus:!border-brand focus:!ring-brand/30"
+            required
+          />
+          <Button type="submit" variant="brand" loading={submitting} fullWidth className="mt-1 rounded-lg">
+            {submitting ? "Updating…" : "Update password"}
+          </Button>
+        </form>
+      )}
 
-        <p className="mt-6 text-center text-sm text-muted">
-          <Link href="/login" className="font-semibold text-brand underline-offset-4 hover:underline">
-            Back to sign in
-          </Link>
-        </p>
-      </Card>
-    </main>
+      <p className="mt-6 text-center text-sm text-muted">
+        <Link href="/login" className="font-semibold text-brand underline-offset-4 hover:underline">
+          Back to sign in
+        </Link>
+      </p>
+    </AuthShell>
   );
 }
 
