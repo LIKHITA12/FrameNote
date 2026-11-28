@@ -98,6 +98,10 @@ class Settings(BaseSettings):
 
     # Where the browser lands after a provider redirects back to our /auth/{provider}/callback.
     frontend_base_url: str = "http://localhost:3000"
+    # Password-reset email via Resend (https://resend.com). Without a verified domain, EMAIL_FROM must be
+    # "FrameNote <onboarding@resend.dev>" and mail only reaches the Resend account owner's own address.
+    resend_api_key: str | None = None
+    email_from: str = "FrameNote <onboarding@resend.dev>"
 
     google_client_id: str | None = None
     google_client_secret: str | None = None

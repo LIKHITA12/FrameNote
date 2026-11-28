@@ -75,6 +75,7 @@ from app.services.auth import (
     signup_user,
     user_is_pro,
 )
+from app.services.email import email_configured, send_password_reset_email
 from app.services.billing import create_checkout_url, create_customer_portal_url, handle_webhook_event
 from app.services.feedback import (
     COMMUNITY_PAGE_SIZE,
@@ -167,14 +168,20 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 
 
 @router.post("/auth/forgot-password", response_model=MessageResponse)
-def forgot_password(payload: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)) -> MessageResponse:
+def forgot_password(
+    payload: ForgotPasswordRequest, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+) -> MessageResponse:
     check_rate_limit("password-forgot-ip", request_ip(request), 5, 3600)
-    if settings.environment == "production":
+    if settings.environment == "production" and not email_configured():
         raise HTTPException(status_code=503, detail="Password reset email is not configured")
     token = request_password_reset(db=db, email=payload.email)
     if token:
-        # No email provider configured yet: log the reset token so it's usable in local dev.
-        print(f"[password-reset] token for {payload.email}: {token}")
+        if email_configured():
+            # Sent after the response, so registered and unregistered emails take the same time to answer.
+            background_tasks.add_task(send_password_reset_email, payload.email.strip().lower(), token)
+        else:
+            # Local development without Resend: print the token so the reset flow can still be tested.
+            print(f"[password-reset] token for {payload.email}: {token}")
     # Always return the same message so we don't leak which emails are registered.
     return MessageResponse(message="If that email is registered, a reset link has been sent.")
 

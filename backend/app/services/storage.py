@@ -114,6 +114,28 @@ def presigned_upload_download_url(object_key: str, expires_seconds: int = 600) -
     )
 
 
+def uploaded_object_size(object_key: str) -> int | None:
+    """Size in bytes of an uploaded file, from local disk or R2 (HEAD request, no download). None if unknown."""
+    try:
+        local_path = _local_upload_path(object_key)
+    except HTTPException:
+        return None
+    if local_path.is_file():
+        return local_path.stat().st_size
+    if not _can_use_r2():
+        return None
+    try:
+        head = _r2_client().head_object(Bucket=settings.r2_bucket, Key=object_key)
+        return int(head.get("ContentLength") or 0)
+    except Exception as exc:
+        status = getattr(exc, "response", {}).get("ResponseMetadata", {}).get("HTTPStatusCode")
+        code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+        if status == 404 or code in {"404", "NoSuchKey", "NotFound"}:
+            return 0  # the file is gone, so it takes no space; cached so it isn't checked again
+        # R2 unreachable or credentials failing: unknown for now, measured again next time.
+        return None
+
+
 def resolve_uploaded_object_path(object_key: str) -> Path:
     """Local path of an upload for the worker pipeline, downloading it from R2 when needed."""
     local_path = _local_upload_path(object_key)

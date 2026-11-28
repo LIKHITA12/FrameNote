@@ -95,7 +95,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
     body: JSON.stringify({ email }),
   });
   if (!response.ok) {
-    throw new Error("Failed to request a password reset");
+    throw new Error(await errorDetail(response, "Failed to request a password reset"));
   }
 }
 
