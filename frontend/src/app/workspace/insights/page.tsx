@@ -1159,6 +1159,42 @@ function InsightsPageContent() {
                   {clips.length ? <ul className="space-y-1">{clips.map((clip) => <li key={clip.clip_id} className="flex items-center gap-2 rounded-lg bg-core-surface-container-low px-3 py-2 text-xs"><button type="button" onClick={() => seekToSeconds(clip.start_seconds)} className="min-w-0 flex-1 truncate text-left font-semibold text-core-primary" title={`Play from ${toClock(clip.start_seconds)}`}>{toClock(clip.start_seconds)}–{toClock(clip.end_seconds)} · {clip.title}</button>{result.is_owner ? <button type="button" onClick={() => void removeClip(clip.clip_id)} aria-label={`Remove ${clip.title}`} className="font-semibold text-core-error">Remove</button> : null}</li>)}</ul> : <p className="text-xs text-core-on-surface-variant">No clips saved yet.</p>}
                 </SectionCard>
 
+                {/* About this video: channel, date and description from the video page (linked videos) */}
+                {result.source_info && (result.source_info.channel || result.source_info.published_date || result.source_info.description) ? (
+                  <SectionCard className="flex flex-col gap-3 p-5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-core-primary-fixed text-core-primary">
+                        <Icon name="smart_display" className="!text-[20px]" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-display text-[16px] font-bold text-core-on-surface">About this video</h3>
+                        <p className="truncate text-[13px] text-core-on-surface-variant">
+                          {[
+                            result.source_info.channel,
+                            result.source_info.published_date
+                              ? new Date(`${result.source_info.published_date}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+                              : null,
+                            result.source_info.chapters.length ? `${result.source_info.chapters.length} creator chapters` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                    </div>
+                    {result.source_info.description ? (
+                      <details className="group rounded-xl bg-core-surface-container-low px-4 py-3">
+                        <summary className="cursor-pointer list-none text-[13px] font-semibold text-core-primary">
+                          <span className="group-open:hidden">Show video description</span>
+                          <span className="hidden group-open:inline">Hide video description</span>
+                        </summary>
+                        <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-line break-words text-[13px] leading-relaxed text-core-on-surface-variant">
+                          {result.source_info.description}
+                        </p>
+                      </details>
+                    ) : null}
+                  </SectionCard>
+                ) : null}
+
                 {/* KPI scorecard */}
                 <div className="flex flex-col gap-4 sm:flex-row">
                   <KpiCard label="Read time" value={`~${readMinutes(result)} min`} caption="Versus full video playback" icon="hourglass_top" />
