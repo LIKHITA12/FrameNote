@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { AppSidebar } from "@/components/AppSidebar";
-import { AppTopbar } from "@/components/AppTopbar";
+import { AppTopbar, OPEN_TOUR_EVENT } from "@/components/AppTopbar";
 import { AuthGuard } from "@/components/AuthGuard";
 import { Footer } from "@/components/Footer";
 import { useProcessing } from "@/components/ProcessingContext";
@@ -24,7 +24,7 @@ import {
   presignUpload,
   uploadFileToSignedUrl,
 } from "@/lib/api";
-import { jobSourceIcon, jobSourceLabel, jobThumbnail } from "@/lib/jobThumbnail";
+import { formatFileSize, formatRuntime, jobSourceIcon, jobSourceLabel, jobThumbnail } from "@/lib/jobThumbnail";
 import {
   JobCreateResponse,
   Project,
@@ -127,6 +127,20 @@ function DashboardHome() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [usage, setUsage] = useState<UsageSummaryResponse | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
+
+  // The topbar's lightbulb opens the tour: by event when already here, by ?tour=1 from other pages.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tour") === "1") {
+      setTourOpen(true);
+      params.delete("tour");
+      const query = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
+    }
+    const open = () => setTourOpen(true);
+    window.addEventListener(OPEN_TOUR_EVENT, open);
+    return () => window.removeEventListener(OPEN_TOUR_EVENT, open);
+  }, []);
 
   useEffect(() => {
     void listJobs(20)
@@ -337,16 +351,16 @@ function DashboardHome() {
               <form
                 data-tour="create"
                 onSubmit={onGenerate}
-                className="relative z-10 mt-8 flex flex-col items-stretch gap-3 rounded-2xl bg-core-surface-container-low p-2 shadow-inner md:flex-row"
+                className="relative z-10 mt-8 flex flex-col items-stretch gap-3 rounded-2xl bg-core-surface-container-low p-2 shadow-inner md:flex-row dark:bg-core-surface-container-high dark:ring-1 dark:ring-core-outline/40 dark:focus-within:ring-core-primary/70"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3 px-3">
-                  <Icon name="link" className="ml-1 shrink-0 !text-[22px] text-core-outline" />
+                  <Icon name="link" className="ml-1 shrink-0 !text-[22px] text-core-outline dark:text-core-on-surface-variant" />
                   <input
                     type="url"
                     value={url}
                     onChange={(event) => setUrl(event.target.value)}
                     placeholder="Paste YouTube, Zoom, Loom, or meeting link here..."
-                    className="w-full border-none bg-transparent text-sm text-core-on-surface outline-none placeholder:text-core-outline"
+                    className="w-full border-none bg-transparent text-sm text-core-on-surface outline-none placeholder:text-core-outline dark:placeholder:text-core-on-surface-variant"
                   />
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -359,7 +373,7 @@ function DashboardHome() {
                       onUploadClick();
                     }}
                     disabled={submitting}
-                    className="flex h-12 items-center gap-2 whitespace-nowrap rounded-xl bg-core-surface-container-lowest px-4 text-sm font-semibold text-core-on-surface-variant shadow-sm transition hover:bg-core-surface hover:text-core-on-surface disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex h-12 items-center gap-2 whitespace-nowrap rounded-xl bg-core-surface-container-lowest px-4 text-sm font-semibold text-core-on-surface-variant shadow-sm transition hover:bg-core-surface hover:text-core-on-surface disabled:cursor-not-allowed disabled:opacity-60 dark:bg-core-surface-container-highest dark:text-core-on-surface dark:ring-1 dark:ring-core-outline/40 dark:hover:bg-core-secondary-container"
                   >
                     <Icon name="cloud_upload" className="!text-[18px]" />
                     <span className="hidden sm:inline">Upload</span>
@@ -574,10 +588,25 @@ function DashboardHome() {
                           {job.summary || "Waiting for processing output..."}
                         </p>
                         <div className="flex items-center justify-between gap-4 pt-2">
-                          <span className="text-xs font-semibold text-core-on-surface-variant">
-                            {jobSourceLabel(job)}
-                          </span>
-                          <span className="flex h-10 items-center gap-2 rounded-xl bg-core-primary px-5 text-sm font-semibold text-core-on-primary shadow-sm transition group-hover:bg-core-surface-tint">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-core-on-surface-variant">
+                            <span className="inline-flex items-center gap-1">
+                              <Icon name={jobSourceIcon(job)} className="!text-[16px]" />
+                              {jobSourceLabel(job)}
+                            </span>
+                            {formatRuntime(job.duration_seconds) && (
+                              <span className="inline-flex items-center gap-1">
+                                <Icon name="schedule" className="!text-[16px]" />
+                                {formatRuntime(job.duration_seconds)}
+                              </span>
+                            )}
+                            {job.source_type === "upload" && formatFileSize(job.file_size_bytes) && (
+                              <span className="inline-flex items-center gap-1">
+                                <Icon name="hard_drive" className="!text-[16px]" />
+                                {formatFileSize(job.file_size_bytes)}
+                              </span>
+                            )}
+                          </div>
+                          <span className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-core-primary px-5 text-sm font-semibold text-core-on-primary shadow-sm transition group-hover:bg-core-surface-tint">
                             Read Note
                             <Icon name="menu_book" className="!text-[16px]" />
                           </span>

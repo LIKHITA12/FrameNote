@@ -188,6 +188,8 @@ def analysis_for_viewer(analysis: dict[str, Any] | None, is_pro: bool) -> tuple[
     timeline = items("timeline")
     preview = {
         "overview": analysis.get("overview") or "",
+        # Key takeaways are part of every plan (the Highlights tab); only deeper sections are locked.
+        "headlines": items("headlines"),
         "timeline": timeline[:ANALYSIS_PREVIEW_SECTIONS],
         "duration_seconds": analysis.get("duration_seconds"),
     }
@@ -272,6 +274,7 @@ def to_job_response(job: Job, viewer_id: str | None = None) -> JobCreateResponse
         error_message=job.error_message,
         pdf_url=build_pdf_url(job, viewer_id),
         duration_seconds=job_duration_seconds(job),
+        file_size_bytes=(job.upload_size_bytes or None) if job.source_type == "upload" else None,
         insights_count=job_insight_count(job),
     )
 

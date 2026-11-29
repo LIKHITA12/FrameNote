@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import shutil
@@ -45,6 +46,8 @@ def analyse_transcript(
         transcript=transcript,
         source_type=source_type,
         on_progress=on_progress,
+        segments=segments,
+        duration_seconds=duration_seconds,
     )
     if on_summary:
         on_summary(
@@ -414,7 +417,11 @@ _SUMMARY_PROMPT = (
     "You are a video analysis assistant. Return JSON with this exact shape: "
     "{\"summary\": string, \"key_points\": [{\"title\": string, \"description\": string, "
     "\"timestamp_seconds\": integer}], \"tags\": [string], \"sentiment\": string}. "
-    "Use 3 concise key points. If exact timestamps are unknown, estimate plausible timestamps in seconds. "
+    "Use at least 3 and up to {KEY_POINT_COUNT} concise key points: one for each distinct topic, tip, or moment "
+    "worth jumping to, spread across the whole recording in the order they happen. Do not pad with repeats. "
+    "Transcript lines start with the time in seconds, like \"[95s]\": set each key point's timestamp_seconds to the "
+    "time of the line where that point is actually discussed. Only if the transcript has no times, estimate "
+    "plausible timestamps in seconds. "
     "\"tags\" is exactly 3 short badge labels (1-3 words each, Title Case, no punctuation) describing the "
     "content, in this order: "
     "(1) the format of the recording, e.g. \"Teams Meeting\", \"Product Demo\", \"Tutorial\", \"Interview\", "
@@ -453,10 +460,66 @@ def _merge_tags(source_type: str, content_tags: list[str]) -> list[str]:
     return merged[:4]
 
 
+# How much transcript the summary step may read. Long recordings are thinned evenly (see
+# _summary_input) rather than cut off, so key moments can come from the whole video.
+_SUMMARY_INPUT_CHARS = 40000
+_SUMMARY_LINE_SECONDS = 15
+_MAX_KEY_POINTS = 20
+
+
+def _key_point_count(duration_seconds: int | None) -> int:
+    """Upper bound on key moments, the same for every plan: about one per minute for the first
+    10 minutes, then one per 2 minutes; at least 3, at most 20. The prompt says "up to", so a
+    video with fewer distinct topics gets fewer moments rather than padding."""
+    if not duration_seconds:
+        return 3
+    if duration_seconds <= 600:
+        count = math.ceil(duration_seconds / 60)
+    else:
+        count = 10 + math.ceil((duration_seconds - 600) / 120)
+    return max(3, min(_MAX_KEY_POINTS, count))
+
+
+def _summary_prompt(duration_seconds: int | None) -> str:
+    return _SUMMARY_PROMPT.replace("{KEY_POINT_COUNT}", str(_key_point_count(duration_seconds)))
+
+
+def _summary_input(transcript: str, segments: list[dict[str, Any]] | None) -> str:
+    """Transcript for the summary model, with "[95s]" times so key moments land where they are said.
+
+    Segments are merged into ~15s lines. If that is still over budget, every line is trimmed by
+    the same share, so the model sees the whole recording instead of only its opening.
+    """
+    lines: list[tuple[int, str]] = []
+    for segment in segments or []:
+        text = " ".join(str(segment.get("text") or "").split())
+        if not text:
+            continue
+        start = max(0, int(segment.get("start") or 0))
+        if lines and start - lines[-1][0] < _SUMMARY_LINE_SECONDS:
+            lines[-1] = (lines[-1][0], f"{lines[-1][1]} {text}")
+        else:
+            lines.append((start, text))
+    if not lines:
+        return transcript[:_SUMMARY_INPUT_CHARS]
+
+    total = sum(len(text) + 8 for _, text in lines)
+    if total > _SUMMARY_INPUT_CHARS:
+        keep = max(40, _SUMMARY_INPUT_CHARS // len(lines) - 8)
+        lines = [(start, text if len(text) <= keep else text[:keep].rsplit(" ", 1)[0] + "…") for start, text in lines]
+    return "\n".join(f"[{start}s] {text}" for start, text in lines)[:_SUMMARY_INPUT_CHARS]
+
+
 def _summarize_transcript(
-    transcript: str, source_type: str, on_progress: OnProgress | None = None
+    transcript: str,
+    source_type: str,
+    on_progress: OnProgress | None = None,
+    segments: list[dict[str, Any]] | None = None,
+    duration_seconds: int | None = None,
 ) -> tuple[str, list[dict[str, Any]], list[str], str, str]:
-    content = _try_temp_azure_summary(transcript)
+    prompt = _summary_prompt(duration_seconds)
+    model_input = _summary_input(transcript, segments)
+    content = _try_temp_azure_summary(model_input, prompt)
     if content is not None:
         deployment = (
             os.getenv("LLM_DEPLOYMENT_NAME")
@@ -471,7 +534,7 @@ def _summarize_transcript(
         if on_progress:
             on_progress(f"AI summarization started · Gemini {settings.gemini_model}")
         try:
-            content = _summarize_with_gemini(transcript)
+            content = _summarize_with_gemini(model_input, prompt)
             model = settings.gemini_model
         except Exception as exc:
             if not settings.openai_api_key:
@@ -479,12 +542,12 @@ def _summarize_transcript(
             logger.warning("Gemini summarization failed, trying OpenAI fallback: %s", exc)
             if on_progress:
                 on_progress(f"Gemini failed; trying OpenAI {settings.openai_summary_model}")
-            content = _summarize_with_openai(transcript)
+            content = _summarize_with_openai(model_input, prompt)
             model = settings.openai_summary_model
     elif settings.openai_api_key:
         if on_progress:
             on_progress(f"AI summarization started · OpenAI {settings.openai_summary_model}")
-        content = _summarize_with_openai(transcript)
+        content = _summarize_with_openai(model_input, prompt)
         model = settings.openai_summary_model
     elif settings.environment == "production":
         raise ValueError("No summary provider is configured")
@@ -494,7 +557,7 @@ def _summarize_transcript(
     return (*_parse_summary_json(content=content, transcript=transcript, source_type=source_type), model)
 
 
-def _try_temp_azure_summary(transcript: str) -> str | None:
+def _try_temp_azure_summary(transcript: str, prompt: str = _SUMMARY_PROMPT) -> str | None:
     """Optional stopgap path; delete app/services/temp_azure_llm.py to fully remove it."""
     if not settings.temp_providers_enabled:
         return None
@@ -502,29 +565,29 @@ def _try_temp_azure_summary(transcript: str) -> str | None:
         from app.services.temp_azure_llm import summarize_with_temp_azure
     except ImportError:
         return None
-    return summarize_with_temp_azure(transcript, _SUMMARY_PROMPT)
+    return summarize_with_temp_azure(transcript, prompt)
 
 
-def _summarize_with_openai(transcript: str) -> str:
+def _summarize_with_openai(transcript: str, prompt: str) -> str:
     client = OpenAI(api_key=settings.openai_api_key)
     response = client.chat.completions.create(
         model=settings.openai_summary_model,
         response_format={"type": "json_object"},
         messages=[
-            {"role": "system", "content": _SUMMARY_PROMPT},
-            {"role": "user", "content": transcript[:16000]},
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": transcript[:_SUMMARY_INPUT_CHARS]},
         ],
     )
     return response.choices[0].message.content or "{}"
 
 
-def _summarize_with_gemini(transcript: str) -> str:
+def _summarize_with_gemini(transcript: str, prompt: str) -> str:
     import google.generativeai as genai
 
     genai.configure(api_key=settings.gemini_api_key)
     model = genai.GenerativeModel(settings.gemini_model)
     response = model.generate_content(
-        f"{_SUMMARY_PROMPT}\n\nTranscript:\n{transcript[:16000]}",
+        f"{prompt}\n\nTranscript:\n{transcript[:_SUMMARY_INPUT_CHARS]}",
         generation_config={"response_mime_type": "application/json"},
     )
     return getattr(response, "text", None) or "{}"
@@ -538,7 +601,7 @@ def _parse_summary_json(
         summary = str(parsed.get("summary") or "Summary unavailable")
         raw_points = parsed.get("key_points") or []
         key_points = []
-        for point in raw_points[:5]:
+        for point in raw_points[:_MAX_KEY_POINTS]:
             key_points.append(
                 {
                     "title": str(point.get("title") or "Key point"),

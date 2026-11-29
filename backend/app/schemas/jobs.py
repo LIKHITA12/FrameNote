@@ -141,6 +141,8 @@ class JobCreateResponse(BaseModel):
     pdf_url: str | None = None
     # Media runtime, derived from the analysis payload (falls back to transcript segment spans).
     duration_seconds: int | None = None
+    # Bytes stored for an uploaded recording (None for link-based jobs or when not yet measured).
+    file_size_bytes: int | None = None
     # Total discrete insights extracted (key points, headlines, decisions, action items, Q&A).
     insights_count: int = 0
 

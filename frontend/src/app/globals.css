@@ -130,15 +130,15 @@
   --core-surface-bright: 45 53 63;
   /* Inverted elevation: this app uses container-lowest as its card colour, so in dark it has
      to sit *above* the page background rather than below it, or every card would disappear. */
-  --core-surface-container-lowest: 22 27 34;
-  --core-surface-container-low: 28 34 43;
+  --core-surface-container-lowest: 25 31 40;
+  --core-surface-container-low: 31 38 48;
   --core-surface-container: 33 39 47;
   --core-surface-container-high: 39 46 55;
   --core-surface-container-highest: 45 53 63;
   --core-on-surface: 230 237 243;
   --core-on-surface-variant: 177 186 196;
   --core-outline: 139 148 158;
-  --core-outline-variant: 48 54 61;
+  --core-outline-variant: 64 72 82;
   --core-inverse-surface: 230 237 243;
   --core-inverse-on-surface: 28 33 40;
 
@@ -173,6 +173,58 @@ body {
 }
 
 /* Material Symbols icon font used on the /welcome page (FrameNote Core design system). */
+/* Dark mode elevation. A fill alone sits too close to the near-black page, so in dark mode
+   cards get a lighter fill, a hairline edge and a deep shadow, and popups/dialogs go one step
+   further (lighter still, a blue edge and glow) over a darker backdrop. Edges are inset or
+   border-coloured so nothing shifts layout. Light mode is untouched. */
+.dark .rounded-2xl.bg-core-surface-container-lowest,
+.dark .rounded-3xl.bg-core-surface-container-lowest,
+.dark .app-card {
+  background-color: rgb(var(--core-surface-container-lowest));
+  border-color: rgb(255 255 255 / 0.1);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 12px 32px -12px rgb(0 0 0 / 0.75);
+}
+
+.dark a.rounded-2xl.bg-core-surface-container-lowest:hover,
+.dark .app-card:hover {
+  border-color: rgb(var(--core-primary) / 0.5);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--core-primary) / 0.5),
+    0 16px 40px -12px rgb(0 0 0 / 0.85);
+}
+
+.dark .dialog-backdrop {
+  background-color: rgb(0 0 0 / 0.72);
+}
+
+.dark .dialog-panel,
+.dark .popover-panel {
+  background-color: rgb(var(--core-surface-container));
+  border-color: rgb(var(--core-primary) / 0.4);
+  box-shadow:
+    0 0 0 1px rgb(var(--core-primary) / 0.12),
+    0 0 70px -12px rgb(var(--core-primary) / 0.3),
+    0 30px 80px -20px rgb(0 0 0 / 0.9);
+}
+
+/* Slim, theme-aware scrollbar for inner scrolling lists. */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--core-outline) / 0.6) transparent;
+}
+.thin-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: rgb(var(--core-outline) / 0.6);
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .material-symbols-outlined {
   font-family: "Material Symbols Outlined";
   font-weight: normal;

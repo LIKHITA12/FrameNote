@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { useTheme } from "@/components/ThemeContext";
@@ -27,8 +27,13 @@ function Icon({ name, className = "" }: { name: string; className?: string }) {
   );
 }
 
+export const OPEN_TOUR_EVENT = "framenote:open-tour";
+
 export function AppTopbar() {
   const router = useRouter();
+  // The history page has its own search box, so the topbar one would just duplicate it there.
+  const pathname = usePathname();
+  const hideSearch = pathname?.startsWith("/workspace/history") ?? false;
   const { theme, toggle: toggleTheme } = useTheme();
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -105,7 +110,17 @@ export function AppTopbar() {
     router.push(term ? `/workspace/history?q=${encodeURIComponent(term)}` : "/workspace/history");
   }
 
-  const unreadCount = notifications?.unread_count ?? 0;
+  // The tour highlights parts of the dashboard, so it can only run there: open it in place
+  // on the dashboard, and from any other page go to the dashboard and open it on arrival.
+  function onTourClick() {
+    if (pathname === "/") {
+      window.dispatchEvent(new Event(OPEN_TOUR_EVENT));
+    } else {
+      router.push("/?tour=1");
+    }
+  }
+
+    const unreadCount = notifications?.unread_count ?? 0;
   const notificationItems = notifications?.items ?? [];
   const isPro = profile?.tier === "pro";
   const planLabel = isPro ? "Solo Pro" : "Free Starter";
@@ -113,8 +128,11 @@ export function AppTopbar() {
 
   return (
     <header className="relative z-30 flex items-center justify-between gap-4 border-b border-core-outline-variant/20 bg-core-surface/90 px-4 py-3.5 backdrop-blur sm:px-6">
+      {hideSearch ? (
+        <div aria-hidden="true" />
+      ) : (
       <form onSubmit={onSearchSubmit} role="search" className="w-full max-w-sm">
-        <label className="flex w-full items-center gap-2 rounded-full border border-core-outline-variant/25 bg-core-surface-container-lowest px-3.5 py-2 text-core-on-surface-variant transition focus-within:border-core-primary/40">
+        <label className="flex w-full items-center gap-2 rounded-full border border-core-outline-variant/25 bg-core-surface-container-lowest px-3.5 py-2 text-core-on-surface-variant transition focus-within:border-core-primary/40 dark:border-core-outline/50 dark:bg-core-surface-container-high dark:focus-within:border-core-primary">
           <Icon name="search" className="!text-[18px]" />
           <input
             type="search"
@@ -122,10 +140,11 @@ export function AppTopbar() {
             onChange={(event) => setSearchTerm(event.target.value)}
             placeholder="Search notes..."
             aria-label="Search notes"
-            className="w-full border-none bg-transparent text-sm text-core-on-surface outline-none placeholder:text-core-on-surface-variant/60"
+            className="w-full border-none bg-transparent text-sm text-core-on-surface outline-none placeholder:text-core-on-surface-variant/60 dark:placeholder:text-core-on-surface-variant"
           />
         </label>
       </form>
+      )}
 
       <div className="flex items-center gap-3">
         <span className="hidden items-center gap-1.5 rounded-full bg-state-success-soft px-3 py-1 text-xs font-semibold text-state-on-success-soft sm:inline-flex">
@@ -149,6 +168,16 @@ export function AppTopbar() {
             Manage plan
           </Link>
         )}
+
+        <button
+          type="button"
+          onClick={onTourClick}
+          aria-label="How FrameNote works: take a 2-min tour"
+          title="How FrameNote works"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-core-on-surface-variant transition hover:bg-core-surface-container-high"
+        >
+          <Icon name="lightbulb" className="!text-[20px]" />
+        </button>
 
         <button
           type="button"
@@ -178,7 +207,7 @@ export function AppTopbar() {
           {bellOpen ? (
             <div
               role="menu"
-              className="absolute right-0 top-full z-20 mt-2 w-80 overflow-hidden rounded-xl border border-core-outline-variant/20 bg-core-surface shadow-xl"
+              className="absolute right-0 top-full z-20 mt-2 w-80 overflow-hidden rounded-xl border border-core-outline-variant/20 bg-core-surface shadow-xl popover-panel"
             >
               <p className="border-b border-core-outline-variant/20 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-core-on-surface-variant">
                 Notifications
@@ -245,7 +274,7 @@ export function AppTopbar() {
           {menuOpen ? (
             <div
               role="menu"
-              className="absolute right-0 top-full z-20 mt-2 w-52 rounded-xl border border-core-outline-variant/20 bg-core-surface p-1.5 shadow-xl"
+              className="absolute right-0 top-full z-20 mt-2 w-52 rounded-xl border border-core-outline-variant/20 bg-core-surface p-1.5 shadow-xl popover-panel"
             >
               <p className="truncate px-3 py-2 text-xs text-core-on-surface-variant">{profile?.email ?? "Loading…"}</p>
               <Link

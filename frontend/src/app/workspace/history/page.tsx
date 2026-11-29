@@ -170,7 +170,7 @@ function HistoryRow({ job }: { job: JobCreateResponse }) {
           openProcessing(job.job_id);
         }
       }}
-      className="group relative flex flex-col items-start gap-5 overflow-hidden rounded-xl border border-core-outline-variant/20 bg-core-surface p-4 transition-all hover:border-core-primary/30 hover:shadow-md sm:flex-row"
+      className="app-card group relative flex flex-col items-start gap-5 overflow-hidden rounded-xl border border-core-outline-variant/20 bg-core-surface p-4 transition-all hover:border-core-primary/30 hover:shadow-md sm:flex-row"
     >
       <span
         aria-hidden="true"
@@ -230,7 +230,7 @@ function HistoryCard({ job }: { job: JobCreateResponse }) {
           openProcessing(job.job_id);
         }
       }}
-      className="group flex flex-col overflow-hidden rounded-xl border border-core-outline-variant/20 bg-core-surface transition-all hover:border-core-primary/30 hover:shadow-md"
+      className="app-card group flex flex-col overflow-hidden rounded-xl border border-core-outline-variant/20 bg-core-surface transition-all hover:border-core-primary/30 hover:shadow-md"
     >
       <Thumbnail job={job} className="rounded-b-none border-x-0 border-t-0" />
       <div className="flex flex-1 flex-col p-4">
@@ -587,11 +587,11 @@ function HistoryPageContent() {
             </aside>
 
             <div className="min-w-0 flex-1">
-              <div className="mb-6 flex flex-col items-center justify-between gap-4 rounded-xl border border-core-outline-variant/20 bg-core-surface p-2 shadow-sm sm:flex-row">
+              <div className="app-card mb-6 flex flex-col items-center justify-between gap-4 rounded-xl border border-core-outline-variant/20 bg-core-surface p-2 shadow-sm sm:flex-row">
                 <div className="relative w-full sm:w-96">
                   <Icon
                     name="search"
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 !text-[20px] text-core-outline"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 !text-[20px] text-core-outline dark:text-core-on-surface-variant"
                   />
                   <input
                     type="search"
@@ -599,7 +599,7 @@ function HistoryPageContent() {
                     onChange={(event) => setSearchInput(event.target.value)}
                     placeholder="Search title, summary, or tags..."
                     aria-label="Search analysis history"
-                    className="w-full rounded-lg border-none bg-core-surface-container-low py-2 pl-10 pr-4 text-sm text-core-on-surface outline-none transition-shadow placeholder:text-core-on-surface-variant/60 focus:ring-2 focus:ring-core-primary/20"
+                    className="w-full rounded-lg border-none bg-core-surface-container-low py-2 pl-10 pr-4 text-sm text-core-on-surface outline-none transition-shadow placeholder:text-core-on-surface-variant/60 focus:ring-2 focus:ring-core-primary/20 dark:bg-core-surface-container-high dark:ring-1 dark:ring-core-outline/40 dark:placeholder:text-core-on-surface-variant dark:focus:ring-2 dark:focus:ring-core-primary/70"
                   />
                 </div>
 
@@ -643,7 +643,7 @@ function HistoryPageContent() {
                   {Array.from({ length: 3 }).map((_, index) => (
                     <div
                       key={index}
-                      className="flex animate-pulse flex-col gap-5 rounded-xl border border-core-outline-variant/20 bg-core-surface p-4 sm:flex-row"
+                      className="app-card flex animate-pulse flex-col gap-5 rounded-xl border border-core-outline-variant/20 bg-core-surface p-4 sm:flex-row"
                     >
                       <div className="h-32 w-full rounded-lg bg-core-surface-container sm:w-48" />
                       <div className="flex-1 space-y-3 py-1">
@@ -658,7 +658,7 @@ function HistoryPageContent() {
               ) : null}
 
               {!loading && items.length === 0 && !error ? (
-                <div className="rounded-xl border border-dashed border-core-outline-variant/40 bg-core-surface px-6 py-16 text-center">
+                <div className="app-card rounded-xl border border-dashed border-core-outline-variant/40 bg-core-surface px-6 py-16 text-center">
                   <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-core-surface-container-high text-core-on-surface-variant">
                     <Icon name={emptyLibrary ? "video_library" : "filter_alt_off"} className="!text-[24px]" />
                   </span>

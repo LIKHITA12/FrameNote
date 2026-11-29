@@ -1686,33 +1686,33 @@ function InsightsPageContent() {
                   ) : null}
 
                   {tab === "moments" ? (
+                  // Takeaways come from the detailed analysis (shown on every plan), so this tab no
+                  // longer repeats the key moments shown on the left.
                   <SectionCard className="flex flex-col gap-4 p-6">
                     <div className="flex items-center gap-2">
                       <Icon name="assignment_turned_in" className="!text-[22px] text-core-primary" />
-                      <h2 className="font-display text-[18px] font-bold tracking-tight text-core-on-surface">Highlight checklist</h2>
+                      <h2 className="font-display text-[18px] font-bold tracking-tight text-core-on-surface">Key takeaways</h2>
                     </div>
-                    <div className="space-y-3">
-                      {keyPoints.map((point) => (
-                        <button
-                          key={`hl-${point.timestamp_seconds}`}
-                          type="button"
-                          onClick={() => jumpTo(point)}
-                          className="w-full rounded-xl bg-core-surface-container-low p-3 text-left transition-colors hover:bg-core-surface-container"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-semibold text-core-on-surface">{point.title}</span>
-                            <span className="rounded bg-core-surface-container px-2 py-0.5 font-jetbrains-mono text-[11px] font-bold text-core-primary">
-                              {toClock(point.timestamp_seconds)}
+                    {result.analysis?.headlines.length ? (
+                      <ol className="space-y-3">
+                        {result.analysis.headlines.map((headline, index) => (
+                          <li key={`hl-${index}`} className="flex gap-3 rounded-xl bg-core-surface-container-low p-3">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-core-primary-fixed font-jetbrains-mono text-[11px] font-bold text-core-primary">
+                              {index + 1}
                             </span>
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-[12px] text-core-on-surface-variant">{point.description}</p>
-                        </button>
-                      ))}
-                    </div>
+                            <span className="text-sm leading-relaxed text-core-on-surface">{headline}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="text-sm text-core-on-surface-variant">Takeaways appear here once the detailed notes for this video are ready.</p>
+                    )}
                   </SectionCard>
                   ) : null}
 
                   {tab === "chapters" ? (
+                  // Chapters are the analysis timeline (real topic ranges). Notes made before the
+                  // timeline existed fall back to the key moments.
                   <SectionCard className="flex flex-col gap-4 p-6">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -1722,42 +1722,91 @@ function InsightsPageContent() {
                       <span className="font-jetbrains-mono text-[11px] font-semibold uppercase tracking-[0.05em] text-core-outline">Click to play</span>
                     </div>
                     <div className="space-y-2">
-                      {keyPoints.map((point) => {
-                        const active = activeTimestamp === point.timestamp_seconds;
-                        return (
-                          <button
-                            key={`ch-${point.timestamp_seconds}`}
-                            type="button"
-                            onClick={() => jumpTo(point)}
-                            className={`group flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors ${
-                              active ? "bg-core-surface-container-low" : "hover:bg-core-surface-container-low"
-                            }`}
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <span
-                                className={`rounded px-2 py-1 font-jetbrains-mono text-[12px] font-bold transition-colors ${
-                                  active
-                                    ? "bg-core-primary text-core-on-primary"
-                                    : "bg-core-surface-container-high text-core-primary group-hover:bg-core-primary group-hover:text-core-on-primary"
+                      {result.analysis?.timeline.length ? (
+                        result.analysis.timeline.map((section, index) => {
+                          const active = activeTimestamp === section.start_seconds;
+                          return (
+                            <button
+                              key={`ch-${index}-${section.start_seconds}`}
+                              type="button"
+                              onClick={() => seekToSeconds(section.start_seconds)}
+                              className={`group flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors ${
+                                active ? "bg-core-surface-container-low" : "hover:bg-core-surface-container-low"
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span
+                                  className={`shrink-0 rounded px-2 py-1 font-jetbrains-mono text-[12px] font-bold transition-colors ${
+                                    active
+                                      ? "bg-core-primary text-core-on-primary"
+                                      : "bg-core-surface-container-high text-core-primary group-hover:bg-core-primary group-hover:text-core-on-primary"
+                                  }`}
+                                >
+                                  {toClock(section.start_seconds)}
+                                </span>
+                                <span className="flex min-w-0 flex-col">
+                                  <span className={`truncate text-sm font-semibold ${active ? "text-core-primary" : "text-core-on-surface"}`}>
+                                    {section.title}
+                                  </span>
+                                  <span className="truncate text-[12px] text-core-outline">
+                                    {toClock(section.start_seconds)}–{toClock(section.end_seconds)}
+                                    {section.bullets.length ? ` · ${section.bullets.length} points` : ""}
+                                  </span>
+                                </span>
+                              </div>
+                              <Icon
+                                name={active ? "graphic_eq" : "play_circle"}
+                                className={`!text-[20px] ${active ? "text-core-primary" : "text-core-outline group-hover:text-core-primary"}`}
+                              />
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <>
+                          {keyPoints.map((point) => {
+                            const active = activeTimestamp === point.timestamp_seconds;
+                            return (
+                              <button
+                                key={`ch-${point.timestamp_seconds}`}
+                                type="button"
+                                onClick={() => jumpTo(point)}
+                                className={`group flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors ${
+                                  active ? "bg-core-surface-container-low" : "hover:bg-core-surface-container-low"
                                 }`}
                               >
-                                {toClock(point.timestamp_seconds)}
-                              </span>
-                              <span className="flex min-w-0 flex-col">
-                                <span className={`truncate text-sm font-semibold ${active ? "text-core-primary" : "text-core-on-surface"}`}>
-                                  {point.title}
-                                </span>
-                                <span className="truncate text-[12px] text-core-outline">{point.description}</span>
-                              </span>
-                            </div>
-                            <Icon
-                              name={active ? "graphic_eq" : "play_circle"}
-                              className={`!text-[20px] ${active ? "text-core-primary" : "text-core-outline group-hover:text-core-primary"}`}
-                            />
-                          </button>
-                        );
-                      })}
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <span
+                                    className={`rounded px-2 py-1 font-jetbrains-mono text-[12px] font-bold transition-colors ${
+                                      active
+                                        ? "bg-core-primary text-core-on-primary"
+                                        : "bg-core-surface-container-high text-core-primary group-hover:bg-core-primary group-hover:text-core-on-primary"
+                                    }`}
+                                  >
+                                    {toClock(point.timestamp_seconds)}
+                                  </span>
+                                  <span className="flex min-w-0 flex-col">
+                                    <span className={`truncate text-sm font-semibold ${active ? "text-core-primary" : "text-core-on-surface"}`}>
+                                      {point.title}
+                                    </span>
+                                    <span className="truncate text-[12px] text-core-outline">{point.description}</span>
+                                  </span>
+                                </div>
+                                <Icon
+                                  name={active ? "graphic_eq" : "play_circle"}
+                                  className={`!text-[20px] ${active ? "text-core-primary" : "text-core-outline group-hover:text-core-primary"}`}
+                                />
+                              </button>
+                            );
+                          })}
+                        </>
+                      )}
                     </div>
+                    {analysisLocked && analysisLocked.hidden_sections > 0 ? (
+                      <Link href="/upgrade" className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-core-outline-variant/50 px-3 py-2.5 text-[13px] font-semibold text-core-primary hover:bg-core-primary-fixed">
+                        <Icon name="lock" className="!text-[16px]" />
+                        {analysisLocked.hidden_sections} more {analysisLocked.hidden_sections === 1 ? "chapter" : "chapters"} with Solo Pro
+                      </Link>
+                    ) : null}
                   </SectionCard>
                   ) : null}
 
@@ -2056,8 +2105,8 @@ function InsightsPageContent() {
       ) : null}
 
       {addActionItemOpen ? (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-[28px] border border-core-primary/10 bg-core-surface p-7 shadow-2xl">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm dialog-backdrop">
+          <div className="w-full max-w-md rounded-[28px] border border-core-primary/10 bg-core-surface p-7 shadow-2xl dialog-panel">
             <div className="flex items-start justify-between gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-core-primary-fixed text-core-primary">
                 <Icon name="checklist" className="!text-[22px]" />
