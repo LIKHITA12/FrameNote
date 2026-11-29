@@ -10,7 +10,6 @@ import { AppTopbar } from "@/components/AppTopbar";
 import { Footer } from "@/components/Footer";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
-import { DetailedKeyMoments } from "@/components/insights/DetailedKeyMoments";
 import { AskVideoDrawer } from "@/components/insights/AskVideoDrawer";
 import { useSidebar } from "@/components/SidebarContext";
 import {
@@ -337,8 +336,6 @@ function InsightsPageContent() {
   const [clipError, setClipError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [detailedMoments, setDetailedMoments] = useState<DetailedKeyMoment[]>([]);
-  const [detailedMomentsLoading, setDetailedMomentsLoading] = useState(false);
-  const [detailedMomentsError, setDetailedMomentsError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -629,43 +626,26 @@ function InsightsPageContent() {
     };
   }, [result]);
 
+  // Only uploads have chapter screenshots, and only Pro sees every chapter, so fetch just then.
   useEffect(() => {
     let cancelled = false;
-    if (!isPro || !result || result.status !== "completed") {
-      setDetailedMoments([]);
-      setDetailedMomentsError(null);
-      setDetailedMomentsLoading(false);
+    setDetailedMoments([]);
+    if (!isPro || !result || result.status !== "completed" || result.source_type !== "upload") {
       return () => {
         cancelled = true;
       };
     }
-
-    setDetailedMoments([]);
-    setDetailedMomentsError(null);
-    setDetailedMomentsLoading(true);
     void getDetailedKeyMoments(result.job_id)
       .then((response) => {
-        if (!cancelled) {
-          setDetailedMoments(response.items);
-        }
+        if (!cancelled) setDetailedMoments(response.items);
       })
-      .catch((loadError) => {
-        if (!cancelled) {
-          setDetailedMomentsError(
-            loadError instanceof Error ? loadError.message : "Failed to load detailed key moments."
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setDetailedMomentsLoading(false);
-        }
+      .catch(() => {
+        // Non-fatal: chapters just render without screenshots.
       });
-
     return () => {
       cancelled = true;
     };
-  }, [isPro, result?.job_id, result?.status]);
+  }, [isPro, result?.job_id, result?.status, result?.source_type]);
 
   useEffect(() => {
     function onClickOutside(event: MouseEvent) {
@@ -784,12 +764,11 @@ function InsightsPageContent() {
   }
 
   const keyPoints = useMemo(() => [...(result?.key_points ?? [])].sort((a, b) => a.timestamp_seconds - b.timestamp_seconds), [result]);
-  const momentTimestamps = useMemo(
-    () =>
-      isPro && detailedMoments.length
-        ? detailedMoments.map((moment) => moment.frame_timestamp_seconds)
-        : keyPoints.map((point) => point.timestamp_seconds),
-    [detailedMoments, isPro, keyPoints]
+  const momentTimestamps = useMemo(() => keyPoints.map((point) => point.timestamp_seconds), [keyPoints]);
+  // Chapter screenshots (uploads, Pro) come from the detailed-moments endpoint, keyed by chapter start.
+  const chapterFrames = useMemo(
+    () => new Map(detailedMoments.filter((moment) => moment.frame_image_url).map((moment) => [moment.start_seconds, moment.frame_image_url as string])),
+    [detailedMoments]
   );
 
   const allActionItems = useMemo(
@@ -1229,11 +1208,6 @@ function InsightsPageContent() {
                     >
                       <Icon name={item.icon} className="!text-[18px]" />
                       {item.label}
-                      {item.id === "moments" ? (
-                        <span className="rounded-full bg-core-primary-fixed px-1.5 py-0.5 font-jetbrains-mono text-[9px] font-bold uppercase tracking-[0.04em] text-core-primary">
-                          {isPro ? "Enhanced" : "Standard"}
-                        </span>
-                      ) : null}
                     </button>
                   ))}
                   {!isPro ? (
@@ -1430,6 +1404,18 @@ function InsightsPageContent() {
                                   {index + 1}. {section.title}
                                 </h4>
                               </div>
+                              {chapterFrames.get(section.start_seconds) ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={chapterFrames.get(section.start_seconds)}
+                                  alt={`Frame captured for ${section.title}`}
+                                  loading="lazy"
+                                  onError={(event) => {
+                                    event.currentTarget.style.display = "none";
+                                  }}
+                                  className="mt-3 aspect-video w-full max-w-md rounded-xl border border-core-outline-variant/25 bg-black object-contain"
+                                />
+                              ) : null}
                               <ul className="mt-2 space-y-1.5 pl-1">
                                 {section.bullets.map((bullet, bulletIndex) => (
                                   <li key={`theme-${index}-bullet-${bulletIndex}`} className="flex items-start gap-2 text-sm text-core-on-surface-variant">
@@ -1485,16 +1471,9 @@ function InsightsPageContent() {
                   ) : null}
 
                   {/* Key Moments tab */}
-                  {leftTab === "moments" && isPro ? (
-                  <DetailedKeyMoments
-                    moments={detailedMoments}
-                    loading={detailedMomentsLoading}
-                    error={detailedMomentsError}
-                    query={momentQuery}
-                    activeTimestamp={activeTimestamp}
-                    onJump={seekToSeconds}
-                  />
-                ) : leftTab === "moments" ? (
+                  {/* Same key moments on every plan; Pro's chapter screenshots live in Full Detailed Notes,
+                      so chapters are not repeated here. */}
+                  {leftTab === "moments" ? (
                   <SectionCard className="flex flex-col gap-6 p-6">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-core-outline-variant/20 pb-3">
                       <div className="flex items-center gap-2.5">
