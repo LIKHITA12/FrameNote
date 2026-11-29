@@ -69,6 +69,8 @@ class Job(Base):
     )
 
     youtube_video_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Linked videos only: {"channel", "published_date", "description", "chapters"} read from the video page.
+    source_info_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     youtube_embed_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     pdf_asset_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

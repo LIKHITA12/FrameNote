@@ -18,6 +18,7 @@ from app.schemas.jobs import (
     JobCreateResponse,
     KeyPoint,
     SentimentLabel,
+    SourceInfo,
     SpeakerAirtime,
     StageEvent,
     TranscriptSegment,
@@ -190,6 +191,8 @@ def analysis_for_viewer(analysis: dict[str, Any] | None, is_pro: bool) -> tuple[
         "overview": analysis.get("overview") or "",
         # Key takeaways are part of every plan (the Highlights tab); only deeper sections are locked.
         "headlines": items("headlines"),
+        # Speakers & participants is a tab on every plan too.
+        "participants": analysis.get("participants") if isinstance(analysis.get("participants"), dict) else {},
         "timeline": timeline[:ANALYSIS_PREVIEW_SECTIONS],
         "duration_seconds": analysis.get("duration_seconds"),
     }
@@ -275,6 +278,7 @@ def to_job_response(job: Job, viewer_id: str | None = None) -> JobCreateResponse
         pdf_url=build_pdf_url(job, viewer_id),
         duration_seconds=job_duration_seconds(job),
         file_size_bytes=(job.upload_size_bytes or None) if job.source_type == "upload" else None,
+        source_info=_parse_source_info(job.source_info_json),
         insights_count=job_insight_count(job),
     )
 
@@ -355,6 +359,8 @@ def mark_job_completed(db: Session, job: Job, result: dict[str, Any]) -> None:
     job.transcript_source = "user_provided" if job.transcript_object_key else "generated"
     job.speaker_airtime_json = json.dumps(result.get("speaker_airtime") or [])
     job.transcript_segments_json = json.dumps(result.get("segments") or [])
+    source_info = result.get("source_info")
+    job.source_info_json = json.dumps(source_info) if source_info else None
     _append_stage_event(job, "Brief ready", stage=4)
     db.add(job)
     db.commit()
@@ -380,6 +386,15 @@ def get_job_analysis(job: Job) -> dict[str, Any] | None:
     except Exception:
         return None
     return parsed if isinstance(parsed, dict) else None
+
+
+def _parse_source_info(raw: str | None) -> SourceInfo | None:
+    if not raw:
+        return None
+    try:
+        return SourceInfo.model_validate(json.loads(raw))
+    except Exception:
+        return None
 
 
 def set_job_source_title(db: Session, job: Job, title: str | None) -> None:

@@ -108,6 +108,14 @@ export interface VideoChatAnswerResponse {
   usage: VideoChatUsage;
 }
 
+/** What a linked video's own page says: channel, upload date, description, creator chapters. */
+export interface SourceInfo {
+  channel?: string | null;
+  published_date?: string | null;
+  description?: string | null;
+  chapters: Array<{ title: string; start_seconds: number; end_seconds: number }>;
+}
+
 export interface TimelineSection {
   title: string;
   start_seconds: number;
@@ -209,6 +217,7 @@ export interface JobCreateResponse {
   pdf_url?: string | null;
   duration_seconds?: number | null;
   file_size_bytes?: number | null;
+  source_info?: SourceInfo | null;
   insights_count?: number;
 }
 

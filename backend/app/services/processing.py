@@ -13,6 +13,7 @@ from openai import OpenAI
 from app.core.config import settings
 from app.models.job import Job
 from app.services.analysis import build_detailed_analysis
+from app.services.creator_chapters import chapter_starts, chapters_prompt_block, snap_seconds
 from app.services.storage import persist_processed_asset, resolve_uploaded_object_path
 
 # Frames sampled purely so the analyzer can read the on-screen participant names.
@@ -35,6 +36,7 @@ def analyse_transcript(
     on_summary_done: Callable[[], None] | None = None,
     on_progress: OnProgress | None = None,
     on_summary: OnSummary | None = None,
+    chapters: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Summary, key points, tags, sentiment and (when detailed) the full report analysis.
 
@@ -48,6 +50,7 @@ def analyse_transcript(
         on_progress=on_progress,
         segments=segments,
         duration_seconds=duration_seconds,
+        chapters=chapters,
     )
     if on_summary:
         on_summary(
@@ -69,6 +72,7 @@ def analyse_transcript(
             segments=segments,
             duration_seconds=duration_seconds,
             participant_frames=participant_frames or [],
+            chapters=chapters,
         )
 
     return {
@@ -422,6 +426,9 @@ _SUMMARY_PROMPT = (
     "Transcript lines start with the time in seconds, like \"[95s]\": set each key point's timestamp_seconds to the "
     "time of the line where that point is actually discussed. Only if the transcript has no times, estimate "
     "plausible timestamps in seconds. "
+    "If creator chapters are listed before the transcript, make one key point per chapter (a pure intro or "
+    "outro may be skipped) and use that chapter's start time. Do not copy chapter titles: each title must name "
+    "what is actually said, e.g. \"Daily vitamin C\" rather than \"Secret #1: The Daily Ritual You're Skipping\". "
     "\"tags\" is exactly 3 short badge labels (1-3 words each, Title Case, no punctuation) describing the "
     "content, in this order: "
     "(1) the format of the recording, e.g. \"Teams Meeting\", \"Product Demo\", \"Tutorial\", \"Interview\", "
@@ -516,9 +523,31 @@ def _summarize_transcript(
     on_progress: OnProgress | None = None,
     segments: list[dict[str, Any]] | None = None,
     duration_seconds: int | None = None,
+    chapters: list[dict[str, Any]] | None = None,
+) -> tuple[str, list[dict[str, Any]], list[str], str, str]:
+    summary, key_points, tags, sentiment, model = _summarize_transcript_raw(
+        transcript, source_type, on_progress, segments, duration_seconds, chapters
+    )
+    starts = chapter_starts(chapters or [])
+    if starts:
+        # Creator chapters are exact; pull near-miss AI times onto them.
+        for point in key_points:
+            point["timestamp_seconds"] = snap_seconds(int(point["timestamp_seconds"]), starts)
+    return summary, key_points, tags, sentiment, model
+
+
+def _summarize_transcript_raw(
+    transcript: str,
+    source_type: str,
+    on_progress: OnProgress | None,
+    segments: list[dict[str, Any]] | None,
+    duration_seconds: int | None,
+    chapters: list[dict[str, Any]] | None,
 ) -> tuple[str, list[dict[str, Any]], list[str], str, str]:
     prompt = _summary_prompt(duration_seconds)
     model_input = _summary_input(transcript, segments)
+    if chapters:
+        model_input = f"{chapters_prompt_block(chapters)}\n\nTranscript:\n{model_input}"
     content = _try_temp_azure_summary(model_input, prompt)
     if content is not None:
         deployment = (

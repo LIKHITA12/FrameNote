@@ -34,6 +34,7 @@ import httpx
 
 from app.core.config import settings
 from app.models.job import Job
+from app.services.creator_chapters import chapters_from_ytdlp
 from app.services.pipeline import extract_youtube_video_id
 from app.services.youtube_transcript import (
     YOUTUBE_UNAVAILABLE_MESSAGE,
@@ -94,6 +95,22 @@ class PublicVideoSource:
     duration_seconds: int | None = None
     youtube_video_id: str | None = None
     is_direct_media: bool = False
+    # Shown on the note page; chapters also align key moments (see services/creator_chapters).
+    channel: str | None = None
+    published_date: str | None = None
+    description: str | None = None
+    chapters: tuple[dict[str, Any], ...] = ()
+
+    def info(self) -> dict[str, Any] | None:
+        """What the note page shows about the video's source, or None when nothing is known."""
+        if not (self.channel or self.published_date or self.description or self.chapters):
+            return None
+        return {
+            "channel": self.channel,
+            "published_date": self.published_date,
+            "description": self.description,
+            "chapters": list(self.chapters),
+        }
 
     @property
     def is_youtube(self) -> bool:
@@ -195,12 +212,14 @@ def _probe_public_video(clean_url: str) -> PublicVideoSource:
     youtube_video_id = extract_youtube_video_id(clean_url)
     if youtube_video_id:
         info = _probe_with_ytdlp(clean_url) or {}
+        duration = _clean_duration(info.get("duration"))
         return PublicVideoSource(
             url=clean_url,
             provider="YouTube",
             title=_clean_title(info.get("title")) or _youtube_oembed_title(youtube_video_id),
-            duration_seconds=_clean_duration(info.get("duration")),
+            duration_seconds=duration,
             youtube_video_id=youtube_video_id,
+            **_source_details(info, duration),
         )
 
     if _looks_like_media_url(clean_url):
@@ -208,11 +227,13 @@ def _probe_public_video(clean_url: str) -> PublicVideoSource:
 
     info = _probe_with_ytdlp(clean_url)
     if info:
+        duration = _clean_duration(info.get("duration"))
         return PublicVideoSource(
             url=clean_url,
             provider=str(info.get("extractor_key") or "Web"),
             title=_clean_title(info.get("title")),
-            duration_seconds=_clean_duration(info.get("duration")),
+            duration_seconds=duration,
+            **_source_details(info, duration),
         )
 
     if _content_type_is_media(clean_url):
@@ -490,11 +511,13 @@ def run_public_video_pipeline(
         duration_seconds=duration_seconds,
         detailed=detailed,
         on_summary_done=(lambda: on_stage(3)) if on_stage else None,
+        chapters=list(source.chapters),
     )
     result["speaker_airtime"] = []
     result["transcription_model"] = transcription_models[-1] if transcription_models else None
     result["source_title"] = source.title
     result["source_provider"] = source.provider
+    result["source_info"] = source.info()
 
     if on_stage:
         on_stage(4)
@@ -502,6 +525,23 @@ def run_public_video_pipeline(
 
 
 # --- small helpers ----------------------------------------------------------
+
+
+_MAX_DESCRIPTION_CHARS = 5000
+
+
+def _source_details(info: dict[str, Any], duration_seconds: int | None) -> dict[str, Any]:
+    """Channel, upload date, description and creator chapters from yt-dlp metadata."""
+    channel = " ".join(str(info.get("channel") or info.get("uploader") or "").split())[:200] or None
+    raw_date = str(info.get("upload_date") or "")
+    published = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}" if len(raw_date) == 8 and raw_date.isdigit() else None
+    description = str(info.get("description") or "").strip()[:_MAX_DESCRIPTION_CHARS] or None
+    return {
+        "channel": channel,
+        "published_date": published,
+        "description": description,
+        "chapters": tuple(chapters_from_ytdlp(info, duration_seconds)),
+    }
 
 
 def _duration_from_segments(segments: list[dict[str, Any]]) -> int | None:

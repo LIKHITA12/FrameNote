@@ -107,6 +107,21 @@ class StageEvent(BaseModel):
     at: datetime
 
 
+class SourceChapter(BaseModel):
+    title: str
+    start_seconds: int = Field(ge=0)
+    end_seconds: int = Field(ge=0)
+
+
+class SourceInfo(BaseModel):
+    """What the video page itself says (linked videos only): channel, upload date, description, chapters."""
+
+    channel: str | None = None
+    published_date: str | None = None
+    description: str | None = None
+    chapters: list[SourceChapter] = Field(default_factory=list)
+
+
 class JobCreateResponse(BaseModel):
     job_id: str
     project_id: str | None = None
@@ -143,6 +158,7 @@ class JobCreateResponse(BaseModel):
     duration_seconds: int | None = None
     # Bytes stored for an uploaded recording (None for link-based jobs or when not yet measured).
     file_size_bytes: int | None = None
+    source_info: SourceInfo | None = None
     # Total discrete insights extracted (key points, headlines, decisions, action items, Q&A).
     insights_count: int = 0
 

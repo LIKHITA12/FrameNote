@@ -20,6 +20,7 @@ from typing import Any
 
 from openai import OpenAI
 
+from app.services.creator_chapters import chapter_boundaries, chapter_starts, snap_seconds
 from app.core.config import settings
 
 logger = logging.getLogger("framenote.analysis")
@@ -80,6 +81,7 @@ def build_detailed_analysis(
     segments: list[dict[str, Any]],
     duration_seconds: int | None,
     participant_frames: list[Path] | None = None,
+    chapters: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the full analysis payload. Never raises - degrades to a minimal payload."""
 
@@ -91,6 +93,8 @@ def build_detailed_analysis(
         chunk_results = []
 
     timeline = _merge_sections(chunk_results, duration_seconds=duration_seconds)
+    if chapters:
+        _snap_sections_to_chapters(timeline, chapters)
     questions = _merge_questions(chunk_results)
     terms = _merge_terms(chunk_results)
     decisions = _merge_strings(chunk_results, key="decisions")
@@ -346,6 +350,17 @@ def _merge_sections(chunk_results: list[dict[str, Any]], duration_seconds: int |
 
     sections.sort(key=lambda section: section["start_seconds"])
     return sections[:MAX_TIMELINE_SECTIONS]
+
+
+def _snap_sections_to_chapters(timeline: list[dict[str, Any]], chapters: list[dict[str, Any]]) -> None:
+    """Align section start/end times with the creator's chapter boundaries when they are close."""
+    starts = chapter_starts(chapters)
+    boundaries = chapter_boundaries(chapters)
+    for section in timeline:
+        section["start_seconds"] = snap_seconds(int(section["start_seconds"]), starts)
+        section["end_seconds"] = max(
+            section["start_seconds"], snap_seconds(int(section["end_seconds"]), boundaries)
+        )
 
 
 def _merge_questions(chunk_results: list[dict[str, Any]]) -> list[dict[str, Any]]:
