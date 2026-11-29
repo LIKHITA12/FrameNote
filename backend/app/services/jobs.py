@@ -191,6 +191,8 @@ def analysis_for_viewer(analysis: dict[str, Any] | None, is_pro: bool) -> tuple[
         "overview": analysis.get("overview") or "",
         # Key takeaways are part of every plan (the Highlights tab); only deeper sections are locked.
         "headlines": items("headlines"),
+        # Speakers & participants is a tab on every plan too.
+        "participants": analysis.get("participants") if isinstance(analysis.get("participants"), dict) else {},
         "timeline": timeline[:ANALYSIS_PREVIEW_SECTIONS],
         "duration_seconds": analysis.get("duration_seconds"),
     }

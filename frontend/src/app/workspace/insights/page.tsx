@@ -371,11 +371,6 @@ function InsightsPageContent() {
   const analysisLocked = !isPro ? result?.analysis_locked ?? null : null;
 
   useEffect(() => {
-    // Free users keep Key Moments plus the Full Detailed Notes preview.
-    if (!isPro && leftTab === "speakers") {
-      setLeftTab("moments");
-      setChatContexts([LEFT_CHAT_CONTEXT.moments]);
-    }
     if (!isPro && tab === "actionItems") {
       setTab("summary");
       setChatContexts([REPORT_CHAT_CONTEXT.summary]);
@@ -1230,6 +1225,7 @@ function InsightsPageContent() {
                       : [
                           { id: "moments" as const, label: "Key Moments", icon: "photo_library" },
                           { id: "detailed" as const, label: "Detailed Notes preview", icon: "fact_check" },
+                          { id: "speakers" as const, label: "Speakers & participants", icon: "group" },
                         ]
                   ).map((item) => (
                     <button
@@ -1246,12 +1242,6 @@ function InsightsPageContent() {
                       {item.label}
                     </button>
                   ))}
-                  {!isPro ? (
-                    <Link href="/upgrade" className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-[12px] font-semibold text-core-primary hover:bg-core-primary-fixed">
-                      <Icon name="lock" className="!text-[15px]" />
-                      Detailed notes with Pro
-                    </Link>
-                  ) : null}
                 </div>
 
                 <div className="rounded-2xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-3">
@@ -1270,7 +1260,7 @@ function InsightsPageContent() {
 
                 <TabScrollArea context={LEFT_CHAT_CONTEXT[leftTab]}>
                   {/* Speakers & participants tab */}
-                  {leftTab === "speakers" && isPro && result.analysis?.participants ? (
+                  {leftTab === "speakers" && result.analysis?.participants ? (
                   <SectionCard className="flex flex-col gap-3 p-6">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-2.5">
@@ -1316,7 +1306,7 @@ function InsightsPageContent() {
                   ) : null}
 
                   {/* Speaker Airtime card */}
-                  {leftTab === "speakers" && isPro && (result.speaker_airtime ?? []).length > 0 ? (
+                  {leftTab === "speakers" && (result.speaker_airtime ?? []).length > 0 ? (
                   <SectionCard className="flex flex-col gap-5 p-6">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex items-center gap-2.5">

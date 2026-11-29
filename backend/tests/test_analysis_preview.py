@@ -63,7 +63,7 @@ class AnalysisPreviewTests(unittest.TestCase):
         self.assertEqual(response.analysis.decisions, [])
         self.assertEqual(response.analysis.action_items, [])
         self.assertEqual(response.analysis.questions_and_answers, [])
-        self.assertEqual(response.analysis.participants.names, [])
+        self.assertEqual(response.analysis.participants.names, ANALYSIS["participants"]["names"])
         lock = response.analysis_locked
         self.assertEqual(
             (lock.hidden_sections, lock.hidden_questions, lock.hidden_decisions, lock.hidden_action_items, lock.hidden_terms),
