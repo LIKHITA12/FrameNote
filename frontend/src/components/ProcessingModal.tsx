@@ -196,8 +196,8 @@ export function ProcessingModal() {
     const hasProgress = typeof uploadProgress === "number";
     const finalizing = hasProgress && uploadProgress >= 100;
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
-        <div className="w-full max-w-md rounded-[28px] border border-core-primary/10 bg-core-surface p-8 text-center shadow-2xl">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm dialog-backdrop">
+        <div className="w-full max-w-md rounded-[28px] border border-core-primary/10 bg-core-surface p-8 text-center shadow-2xl dialog-panel">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-core-primary to-core-surface-tint text-core-on-primary shadow-md">
             <Icon name={finalizing ? "auto_awesome" : "cloud_upload"} className={`!text-[28px] ${finalizing ? "animate-spin" : "animate-pulse"}`} />
           </div>
@@ -301,9 +301,9 @@ export function ProcessingModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
-      <div className="relative max-h-[92vh] w-full max-w-[940px] overflow-y-auto rounded-[28px] border border-core-primary/10 bg-core-surface p-6 shadow-2xl sm:p-8">
-        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm dialog-backdrop">
+      <div className="relative flex max-h-[92vh] w-full max-w-[940px] flex-col overflow-y-auto rounded-[28px] sm:overflow-hidden border border-core-primary/10 bg-core-surface p-6 shadow-2xl sm:p-8 dialog-panel">
+        <div className="mb-6 flex shrink-0 flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-start gap-3.5">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-core-primary to-core-surface-tint text-core-on-primary shadow-md">
               <Icon name="auto_awesome" className="!text-[26px]" />
@@ -341,7 +341,7 @@ export function ProcessingModal() {
           </div>
         </div>
 
-        <div className="mb-6 rounded-2xl border border-core-outline-variant/20 bg-core-surface-container-low/60 p-4 shadow-sm sm:p-5">
+        <div className="mb-6 shrink-0 rounded-2xl border border-core-outline-variant/20 bg-core-surface-container-low/60 p-4 shadow-sm sm:p-5">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
             <div className="flex items-center gap-3.5">
               <div className="relative flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-core-outline-variant/20 bg-core-on-surface">
@@ -388,7 +388,7 @@ export function ProcessingModal() {
         </div>
 
         {isFailed && (job.source_type === "youtube" || job.source_type === "url") ? (
-          <div className="mb-6 rounded-[22px] border border-core-primary/20 bg-core-primary/5 p-5">
+          <div className="mb-6 shrink-0 rounded-[22px] border border-core-primary/20 bg-core-primary/5 p-5">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-core-primary-fixed text-core-primary">
                 <Icon name="alt_route" className="!text-[20px]" />
@@ -422,7 +422,7 @@ export function ProcessingModal() {
           </div>
         ) : null}
 
-        <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-6 grid shrink-0 grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           {STAGES.map((meta, index) => {
             const order = index + 1;
             const state = stepState(order, job);
@@ -509,9 +509,11 @@ export function ProcessingModal() {
           })}
         </div>
 
-        <div className="rounded-2xl border border-core-outline-variant/20 bg-core-surface-container-low/40 p-4 shadow-sm sm:p-5">
+        {/* The only scrolling area: the modal stays fixed and this list scrolls itself. The rows animate
+            0fr <-> 1fr (minmax() would not interpolate), and the list's overflow lets 1fr settle at its capped height. */}
+        <div className={`flex min-h-0 shrink flex-col rounded-2xl border border-core-primary/20 bg-core-surface-container-low/40 p-4 shadow-sm sm:p-5 dark:border-core-primary/35 dark:bg-core-surface-container-high dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_10px_30px_-14px_rgb(0_0_0/0.8)]`}>
           <div
-            className={`flex items-center justify-between border-b transition-[margin,padding,border-color] duration-300 ease-in-out ${insightsExpanded ? "mb-3.5 border-core-outline-variant/15 pb-3.5" : "mb-0 border-transparent pb-0"}`}
+            className={`flex shrink-0 items-center justify-between border-b transition-[margin,padding,border-color] duration-300 ease-in-out ${insightsExpanded ? "mb-3.5 border-core-outline-variant/15 pb-3.5" : "mb-0 border-transparent pb-0"}`}
           >
             <div className="flex items-center gap-2">
               <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-core-primary-container/15 text-core-primary">
@@ -543,13 +545,13 @@ export function ProcessingModal() {
             </div>
           </div>
           <div
-            className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ease-in-out ${insightsExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+            className={`grid min-h-0 overflow-hidden transition-[grid-template-rows,opacity] duration-300 ease-in-out ${insightsExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
           >
-            <div className="min-h-0 space-y-2.5">
+            <div className="thin-scrollbar min-h-0 max-h-[45vh] space-y-2.5 overflow-y-auto pr-1.5">
               {insights.map((insight, index) => (
                 <div
                   key={index}
-                  className="flex items-start gap-3 rounded-xl border border-core-outline-variant/15 bg-core-surface p-2.5 shadow-sm sm:p-3"
+                  className="flex items-start gap-3 rounded-xl border border-core-outline-variant/15 bg-core-surface p-2.5 shadow-sm sm:p-3 dark:border-core-outline-variant/60 dark:bg-core-surface-container-lowest"
                 >
                   <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${insight.iconClassName}`}>
                     <Icon name={insight.icon} className="!text-[16px]" />
@@ -567,7 +569,7 @@ export function ProcessingModal() {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-core-outline-variant/15 pt-4 text-xs text-core-on-surface-variant sm:flex-row">
+        <div className="mt-6 flex shrink-0 flex-col items-center justify-between gap-3 border-t border-core-outline-variant/15 pt-4 text-xs text-core-on-surface-variant sm:flex-row">
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-state-success" />
             <span>Safe &amp; private: encrypted end-to-end processing</span>

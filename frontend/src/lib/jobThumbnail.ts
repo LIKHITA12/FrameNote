@@ -22,3 +22,28 @@ export function jobSourceIcon(job: Pick<JobCreateResponse, "source_type">): stri
   if (job.source_type === "url") return "link";
   return "movie";
 }
+
+// Rough runtime for cards: "45 sec", "20 min", "1 hr", "1 hr 5 min".
+export function formatRuntime(seconds?: number | null): string | null {
+  if (!seconds || seconds <= 0) return null;
+  if (seconds < 60) return `${Math.round(seconds)} sec`;
+  const totalMinutes = Math.round(seconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes} min`;
+  return minutes ? `${hours} hr ${minutes} min` : `${hours} hr`;
+}
+
+// Human file size: "850 KB", "24.3 MB", "1.2 GB".
+export function formatFileSize(bytes?: number | null): string | null {
+  if (!bytes || bytes <= 0) return null;
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit >= 2 && value < 100 ? 1 : 0;
+  return `${value.toFixed(digits)} ${units[unit]}`;
+}

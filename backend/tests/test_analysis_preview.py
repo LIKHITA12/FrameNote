@@ -59,6 +59,7 @@ class AnalysisPreviewTests(unittest.TestCase):
         response = to_job_response(self.job, viewer_id=self.user.id)
         self.assertEqual(response.analysis.overview, "Launch review")
         self.assertEqual([section.title for section in response.analysis.timeline], ["Intro"])
+        self.assertEqual(response.analysis.headlines, ["Launch Friday"])
         self.assertEqual(response.analysis.decisions, [])
         self.assertEqual(response.analysis.action_items, [])
         self.assertEqual(response.analysis.questions_and_answers, [])

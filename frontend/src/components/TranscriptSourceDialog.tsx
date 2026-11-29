@@ -49,8 +49,8 @@ export function TranscriptSourceDialog({ videoLabel, onCancel, onConfirm }: Tran
   }
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-[28px] border border-core-primary/10 bg-core-surface p-7 shadow-2xl">
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm dialog-backdrop">
+      <div className="w-full max-w-md rounded-[28px] border border-core-primary/10 bg-core-surface p-7 shadow-2xl dialog-panel">
         <div className="flex items-start justify-between gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-core-primary-fixed text-core-primary">
             <Icon name="subject" className="!text-[22px]" />

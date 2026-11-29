@@ -78,10 +78,10 @@ export function PasteTranscriptDialog() {
   }
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm dialog-backdrop">
       <form
         onSubmit={onSubmit}
-        className="flex max-h-[92vh] w-full max-w-xl flex-col rounded-[28px] border border-core-primary/10 bg-core-surface p-7 shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-xl flex-col rounded-[28px] border border-core-primary/10 bg-core-surface p-7 shadow-2xl dialog-panel"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-core-primary-fixed text-core-primary">

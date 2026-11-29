@@ -208,6 +208,7 @@ export interface JobCreateResponse {
   error_message?: string | null;
   pdf_url?: string | null;
   duration_seconds?: number | null;
+  file_size_bytes?: number | null;
   insights_count?: number;
 }
 
