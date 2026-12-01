@@ -2072,6 +2072,31 @@ function InsightsPageContent() {
                   </div>
                 ) : null}
 
+                {/* Tour card, matching the dashboard's "How FrameNote works" card */}
+                <div className="space-y-4 rounded-2xl bg-gradient-to-br from-core-primary-fixed/40 to-core-surface-container-lowest p-6 shadow-sm">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-core-primary text-core-on-primary shadow-sm">
+                    <Icon name="lightbulb" className="!text-[22px]" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="text-lg font-bold text-core-on-surface">How this page works</h4>
+                    <p className="text-sm leading-relaxed text-core-on-surface-variant">
+                      Watch the video, jump to key moments, read the summary and takeaways, ask questions, and export
+                      your notes, all from one page.
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setTourOpen(true)}
+                      className="flex items-center gap-1 text-sm font-semibold text-core-primary hover:underline"
+                    >
+                      Take a 1-min tour
+                      <Icon name="north_east" className="!text-[16px]" />
+                    </button>
+                    <span className="text-xs font-semibold text-core-on-surface-variant">Simple Guide</span>
+                  </div>
+                </div>
+
                 {/* Recent notes */}
                 <SectionCard className="flex flex-col gap-3 p-6">
                   <div className="flex items-center justify-between">
