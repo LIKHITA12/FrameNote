@@ -6,7 +6,8 @@ import { useSearchParams } from "next/navigation";
 import YouTube from "react-youtube";
 
 import { AppSidebar } from "@/components/AppSidebar";
-import { AppTopbar } from "@/components/AppTopbar";
+import { AppTopbar, OPEN_TOUR_EVENT } from "@/components/AppTopbar";
+import { ProductTour, TourStep } from "@/components/ProductTour";
 import { Footer } from "@/components/Footer";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
@@ -101,7 +102,7 @@ const SPEAKER_COLORS = [
 function speakerInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) {
-    return "?";
+    return "";
   }
   if (words.length === 1) {
     return words[0].slice(0, 2).toUpperCase();
@@ -344,6 +345,14 @@ function InsightsPageContent() {
   const [leftTab, setLeftTab] = useState<LeftTab>("moments");
   const [exportOpen, setExportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // The topbar lightbulb opens this page's own tour.
+  useEffect(() => {
+    const open = () => setTourOpen(true);
+    window.addEventListener(OPEN_TOUR_EVENT, open);
+    return () => window.removeEventListener(OPEN_TOUR_EVENT, open);
+  }, []);
   const [chatContexts, setChatContexts] = useState<VideoChatContext[]>([REPORT_CHAT_CONTEXT.summary]);
   useEffect(() => {
     if (tab === "transcript" && !result?.transcript_text) {
@@ -814,6 +823,14 @@ function InsightsPageContent() {
   }, [momentQuery, transcriptSegments]);
   const rawTranscriptMatch = momentQuery.trim() && transcriptSegments.length === 0 && result?.transcript_text?.toLowerCase().includes(momentQuery.trim().toLowerCase());
 
+  // Who to show on transcript lines that have no speaker label: the only known participant, else the
+  // channel. Null means nobody is known, and lines show a neutral voice icon instead of initials.
+  const defaultSpeaker = useMemo(() => {
+    const names = result?.analysis?.participants?.names ?? [];
+    if (names.length === 1) return names[0];
+    return result?.source_info?.channel || null;
+  }, [result]);
+
   // Reuses the Speaker Airtime card's palette/order so the same person has the same color everywhere.
   const speakerColorIndex = useMemo(() => {
     const map = new Map<string, number>();
@@ -870,7 +887,7 @@ function InsightsPageContent() {
   const titleBlock = (
     <>
       <h1 className="font-display text-[32px] font-bold leading-10 tracking-tight text-core-on-surface break-words">{title}</h1>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div data-tour="note-meta" className="flex flex-wrap items-center gap-2.5">
         {result?.is_owner ? (
           <label className="flex items-center gap-2 text-xs font-medium text-core-on-surface-variant">
             Project
@@ -948,6 +965,7 @@ function InsightsPageContent() {
       ) : null}
       <button
         type="button"
+        data-tour="note-ask"
         onClick={() => setChatOpen(true)}
         disabled={status !== "completed" || !result?.transcript_text}
         title={result?.transcript_text ? "Ask questions grounded in this video's transcript" : "A completed transcript is required"}
@@ -965,7 +983,7 @@ function InsightsPageContent() {
         {busy ? "Refreshing" : "Refresh"}
       </button>
 
-      <div className="relative inline-block text-left" ref={exportRef}>
+      <div data-tour="note-export" className="relative inline-block text-left" ref={exportRef}>
         <button
           type="button"
           onClick={() => setExportOpen((open) => !open)}
@@ -1042,7 +1060,7 @@ function InsightsPageContent() {
               Projects
             </Link>
             <span className="text-core-outline-variant">/</span>
-            <Link href={result?.project_id ? `/workspace/history?project=${result.project_id}` : "/workspace/history"} className="font-medium transition-colors hover:text-core-primary">{result?.project_name || "Unfiled"}</Link>
+            <Link href={result?.project_id ? `/workspace/history?project=${result.project_id}` : "/workspace/history"} className="font-medium transition-colors hover:text-core-primary">{result?.project_name || "General"}</Link>
             <span className="text-core-outline-variant">/</span>
             <span className="max-w-[18rem] truncate font-semibold text-core-on-surface">{title}</span>
           </nav>
@@ -1084,7 +1102,7 @@ function InsightsPageContent() {
               {/* LEFT COLUMN */}
               <div className="order-4 flex min-w-0 flex-col gap-6 lg:order-none lg:col-span-7 lg:col-start-1 lg:row-start-2">
                 <SectionCard className="flex flex-col overflow-hidden !shadow-[0_12px_32px_rgba(15,23,42,0.08)]">
-                  <div className="relative aspect-video w-full overflow-hidden bg-core-inverse-surface">
+                  <div data-tour="note-video" className="relative aspect-video w-full overflow-hidden bg-core-inverse-surface">
                     {result.youtube_video_id ? (
                       <YouTube
                         videoId={result.youtube_video_id}
@@ -1214,7 +1232,7 @@ function InsightsPageContent() {
                 </div>
 
                 {/* Notes navigation */}
-                <div className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
+                <div data-tour="note-left-tabs" className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
                   {(
                     isPro
                       ? [
@@ -1571,7 +1589,7 @@ function InsightsPageContent() {
               {/* RIGHT HEADER (row 1) — shares row 1 with the title so the panel below lines up with the video card. */}
               <div className="order-2 flex min-w-0 flex-col gap-6 lg:order-none lg:col-span-5 lg:col-start-8 lg:row-start-1">
                 {actionsBar}
-                <div className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
+                <div data-tour="note-right-tabs" className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
                   {(
                     [
                       { id: "summary" as const, label: "Summary", icon: "auto_awesome" },
@@ -1948,7 +1966,8 @@ function InsightsPageContent() {
                         >
                           {transcriptSegments.map((segment, index) => {
                             const active = index === activeSegmentIndex;
-                            const colorIndex = segment.speaker ? speakerColorIndex.get(segment.speaker) ?? 0 : -1;
+                            const lineSpeaker = segment.speaker || defaultSpeaker;
+                            const colorIndex = segment.speaker ? speakerColorIndex.get(segment.speaker) ?? 0 : lineSpeaker ? 0 : -1;
                             const color = colorIndex >= 0 ? SPEAKER_COLORS[colorIndex % SPEAKER_COLORS.length] : null;
                             return (
                               <div
@@ -1970,11 +1989,16 @@ function InsightsPageContent() {
                                 }`}
                               >
                                 <span
+                                  title={lineSpeaker ?? "Speaker"}
                                   className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-jetbrains-mono text-[10px] font-bold ${
-                                    color ? `${color.avatarBg} ${color.avatarText}` : "bg-core-outline-variant text-core-on-surface-variant"
+                                    color ? `${color.avatarBg} ${color.avatarText}` : "bg-core-primary-fixed text-core-primary"
                                   }`}
                                 >
-                                  {segment.speaker ? speakerInitials(segment.speaker) : "?"}
+                                  {lineSpeaker && speakerInitials(lineSpeaker) ? (
+                                    speakerInitials(lineSpeaker)
+                                  ) : (
+                                    <Icon name="record_voice_over" className="!text-[15px]" />
+                                  )}
                                 </span>
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-center gap-1.5">
@@ -2047,6 +2071,31 @@ function InsightsPageContent() {
                     </SectionCard>
                   </div>
                 ) : null}
+
+                {/* Tour card, matching the dashboard's "How FrameNote works" card */}
+                <div className="space-y-4 rounded-2xl bg-gradient-to-br from-core-primary-fixed/40 to-core-surface-container-lowest p-6 shadow-sm">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-core-primary text-core-on-primary shadow-sm">
+                    <Icon name="lightbulb" className="!text-[22px]" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="text-lg font-bold text-core-on-surface">How this page works</h4>
+                    <p className="text-sm leading-relaxed text-core-on-surface-variant">
+                      Watch the video, jump to key moments, read the summary and takeaways, ask questions, and export
+                      your notes, all from one page.
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setTourOpen(true)}
+                      className="flex items-center gap-1 text-sm font-semibold text-core-primary hover:underline"
+                    >
+                      Take a 1-min tour
+                      <Icon name="north_east" className="!text-[16px]" />
+                    </button>
+                    <span className="text-xs font-semibold text-core-on-surface-variant">Simple Guide</span>
+                  </div>
+                </div>
 
                 {/* Recent notes */}
                 <SectionCard className="flex flex-col gap-3 p-6">
@@ -2176,9 +2225,45 @@ function InsightsPageContent() {
           </div>
         </div>
       ) : null}
+      {tourOpen ? <ProductTour steps={NOTE_TOUR_STEPS} onClose={() => setTourOpen(false)} /> : null}
     </div>
   );
 }
+
+// Tour for the note page, opened from the topbar lightbulb. Targets are data-tour attributes below;
+// a step whose target is missing (e.g. a tab bar not rendered yet) shows centered instead.
+const NOTE_TOUR_STEPS: TourStep[] = [
+  {
+    target: "[data-tour='note-meta']",
+    title: "Your note at a glance",
+    body: "Where the video came from, how long it is, how many key moments were found, and which project it belongs to.",
+  },
+  {
+    target: "[data-tour='note-video']",
+    title: "Watch while you read",
+    body: "The video plays right here. Clicking any time in your notes jumps the video to that moment.",
+  },
+  {
+    target: "[data-tour='note-left-tabs']",
+    title: "Key moments, detailed notes and speakers",
+    body: "Jump points for each topic, the chapter-by-chapter notes, and who is speaking in the video.",
+  },
+  {
+    target: "[data-tour='note-right-tabs']",
+    title: "Summary, highlights and transcript",
+    body: "The short write-up, the key takeaways, a chapter list, and every word that was said.",
+  },
+  {
+    target: "[data-tour='note-ask']",
+    title: "Ask this video",
+    body: "Ask questions in plain words. Answers come from this video's transcript, with times you can click.",
+  },
+  {
+    target: "[data-tour='note-export']",
+    title: "Share and export",
+    body: "Download your notes as a PDF or other formats, or share them with your team.",
+  },
+];
 
 export default function InsightsPage() {
   return (
