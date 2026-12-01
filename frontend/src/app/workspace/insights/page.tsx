@@ -101,7 +101,7 @@ const SPEAKER_COLORS = [
 function speakerInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) {
-    return "?";
+    return "";
   }
   if (words.length === 1) {
     return words[0].slice(0, 2).toUpperCase();
@@ -813,6 +813,14 @@ function InsightsPageContent() {
       .slice(0, 20);
   }, [momentQuery, transcriptSegments]);
   const rawTranscriptMatch = momentQuery.trim() && transcriptSegments.length === 0 && result?.transcript_text?.toLowerCase().includes(momentQuery.trim().toLowerCase());
+
+  // Who to show on transcript lines that have no speaker label: the only known participant, else the
+  // channel. Null means nobody is known, and lines show a neutral voice icon instead of initials.
+  const defaultSpeaker = useMemo(() => {
+    const names = result?.analysis?.participants?.names ?? [];
+    if (names.length === 1) return names[0];
+    return result?.source_info?.channel || null;
+  }, [result]);
 
   // Reuses the Speaker Airtime card's palette/order so the same person has the same color everywhere.
   const speakerColorIndex = useMemo(() => {
@@ -1948,7 +1956,8 @@ function InsightsPageContent() {
                         >
                           {transcriptSegments.map((segment, index) => {
                             const active = index === activeSegmentIndex;
-                            const colorIndex = segment.speaker ? speakerColorIndex.get(segment.speaker) ?? 0 : -1;
+                            const lineSpeaker = segment.speaker || defaultSpeaker;
+                            const colorIndex = segment.speaker ? speakerColorIndex.get(segment.speaker) ?? 0 : lineSpeaker ? 0 : -1;
                             const color = colorIndex >= 0 ? SPEAKER_COLORS[colorIndex % SPEAKER_COLORS.length] : null;
                             return (
                               <div
@@ -1970,11 +1979,16 @@ function InsightsPageContent() {
                                 }`}
                               >
                                 <span
+                                  title={lineSpeaker ?? "Speaker"}
                                   className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-jetbrains-mono text-[10px] font-bold ${
-                                    color ? `${color.avatarBg} ${color.avatarText}` : "bg-core-outline-variant text-core-on-surface-variant"
+                                    color ? `${color.avatarBg} ${color.avatarText}` : "bg-core-primary-fixed text-core-primary"
                                   }`}
                                 >
-                                  {segment.speaker ? speakerInitials(segment.speaker) : "?"}
+                                  {lineSpeaker && speakerInitials(lineSpeaker) ? (
+                                    speakerInitials(lineSpeaker)
+                                  ) : (
+                                    <Icon name="record_voice_over" className="!text-[15px]" />
+                                  )}
                                 </span>
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-center gap-1.5">
