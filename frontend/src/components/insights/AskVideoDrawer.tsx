@@ -3,6 +3,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { askVideoQuestion, getVideoChat } from "@/lib/api";
+import { isContextDrag, readContextDrop } from "@/lib/chatDrag";
 import { VideoChatContext, VideoChatMessage, VideoChatUsage } from "@/types/job";
 
 const SUGGESTED_QUESTIONS = [
@@ -28,6 +29,7 @@ export function AskVideoDrawer({
   onJump,
   selectedContexts,
   onRemoveContext,
+  onDropContext,
 }: {
   jobId: string;
   title: string;
@@ -36,7 +38,10 @@ export function AskVideoDrawer({
   onJump: (seconds: number) => void;
   selectedContexts: VideoChatContext[];
   onRemoveContext: (index: number) => void;
+  onDropContext: (context: VideoChatContext) => void;
 }) {
+  // Depth counter: dragenter/dragleave fire for every child element, so a boolean would flicker.
+  const [dragDepth, setDragDepth] = useState(0);
   const [messages, setMessages] = useState<VideoChatMessage[]>([]);
   const [usage, setUsage] = useState<VideoChatUsage | null>(null);
   const [aiConfigured, setAiConfigured] = useState(true);
@@ -130,7 +135,41 @@ export function AskVideoDrawer({
   const exhausted = usage ? usage.remaining_this_month <= 0 || (usage.per_video_limit != null && usage.used_for_video >= usage.per_video_limit) : false;
 
   return (
-      <aside className="fixed inset-y-0 right-0 z-[130] flex w-full flex-col border-l border-core-outline-variant/20 bg-core-surface-container-lowest shadow-[-10px_0_30px_rgba(15,23,42,0.10)] sm:w-[420px]" aria-labelledby="ask-video-title">
+      <aside
+        className="fixed inset-y-0 right-0 z-[130] flex w-full flex-col border-l border-core-outline-variant/20 bg-core-surface-container-lowest shadow-[-10px_0_30px_rgba(15,23,42,0.10)] sm:w-[420px]"
+        aria-labelledby="ask-video-title"
+        onDragEnter={(event) => {
+          if (!isContextDrag(event)) return;
+          event.preventDefault();
+          setDragDepth((depth) => depth + 1);
+        }}
+        onDragOver={(event) => {
+          if (!isContextDrag(event)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={(event) => {
+          if (!isContextDrag(event)) return;
+          setDragDepth((depth) => Math.max(0, depth - 1));
+        }}
+        onDrop={(event) => {
+          if (!isContextDrag(event)) return;
+          event.preventDefault();
+          setDragDepth(0);
+          const context = readContextDrop(event);
+          if (context) {
+            onDropContext(context);
+            inputRef.current?.focus();
+          }
+        }}
+      >
+        {dragDepth > 0 ? (
+          <div className="pointer-events-none absolute inset-3 z-10 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-core-primary bg-core-primary-fixed/85 text-core-primary backdrop-blur-sm">
+            <Icon name="add_comment" className="!text-[36px]" />
+            <p className="text-sm font-bold">Drop here to ask about this</p>
+            <p className="text-xs text-core-on-surface-variant">It will be attached to your next question</p>
+          </div>
+        ) : null}
         <header className="flex items-start justify-between gap-3 border-b border-core-outline-variant/20 px-5 py-4">
           <div className="flex min-w-0 items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-core-primary text-core-on-primary shadow-sm">
