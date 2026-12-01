@@ -11,6 +11,7 @@ import { ProductTour, TourStep } from "@/components/ProductTour";
 import { Footer } from "@/components/Footer";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
+import { startContextDrag } from "@/lib/chatDrag";
 import { AskVideoDrawer } from "@/components/insights/AskVideoDrawer";
 import { useSidebar } from "@/components/SidebarContext";
 import {
@@ -98,6 +99,30 @@ const SPEAKER_COLORS = [
   { bar: "bg-sky-500", dot: "bg-sky-500", avatarBg: "bg-sky-500", avatarText: "text-white" },
   { bar: "bg-rose-400", dot: "bg-rose-400", avatarBg: "bg-rose-400", avatarText: "text-white" },
 ] as const;
+
+/** Grab handle that drags an item onto the Ask this video panel as chat context. */
+function DragHandle({ context, onDragStart }: { context: VideoChatContext; onDragStart: () => void }) {
+  return (
+    <span
+      draggable
+      role="button"
+      tabIndex={-1}
+      aria-label="Drag into Ask this video"
+      title="Drag into Ask this video"
+      onClick={(event) => event.stopPropagation()}
+      onDragStart={(event) => {
+        startContextDrag(event, context);
+        // Drag the whole item, not just the tiny handle.
+        const card = event.currentTarget.closest<HTMLElement>("[data-drag-card]");
+        if (card) event.dataTransfer.setDragImage(card, 24, 24);
+        onDragStart();
+      }}
+      className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded text-core-outline opacity-60 transition hover:bg-core-surface-container-high hover:text-core-primary hover:opacity-100 active:cursor-grabbing"
+    >
+      <Icon name="drag_indicator" className="!text-[18px]" />
+    </span>
+  );
+}
 
 function speakerInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -414,11 +439,11 @@ function InsightsPageContent() {
     if (!contextId || !label) {
       return;
     }
-    const nextContext = {
-      context_id: contextId,
-      label,
-      selected_text: selectedText.slice(0, 1200),
-    };
+    addChatContext({ context_id: contextId, label, selected_text: selectedText.slice(0, 1200) });
+  }
+
+  // Attach an item (selected text or a dragged moment/chapter/takeaway) to the next question.
+  function addChatContext(nextContext: VideoChatContext) {
     setChatContexts((current) => {
       const duplicate = current.some(
         (item) => item.context_id === nextContext.context_id && item.selected_text === nextContext.selected_text,
@@ -426,6 +451,11 @@ function InsightsPageContent() {
       if (duplicate || current.length >= MAX_CHAT_CONTEXTS) return current;
       return [...current, nextContext];
     });
+  }
+
+  // Opening the panel as soon as a drag starts gives the item somewhere to be dropped.
+  function onContextDragStart() {
+    if (status === "completed" && result?.transcript_text) setChatOpen(true);
   }
 
   async function refreshInsights() {
@@ -1439,8 +1469,16 @@ function InsightsPageContent() {
                         </div>
                         <ol className="space-y-4">
                           {result.analysis.timeline.map((section, index) => (
-                            <li key={`theme-${index}`} className="rounded-xl bg-core-surface-container-low p-4">
+                            <li key={`theme-${index}`} data-drag-card className="rounded-xl bg-core-surface-container-low p-4">
                               <div className="flex flex-wrap items-center gap-2">
+                                <DragHandle
+                                  context={{
+                                    context_id: "detailed-notes",
+                                    label: "Full detailed notes",
+                                    selected_text: `[${toClock(section.start_seconds)}–${toClock(section.end_seconds)}] ${section.title}: ${section.bullets.join(" ")}`.slice(0, 1200),
+                                  }}
+                                  onDragStart={onContextDragStart}
+                                />
                                 <span className="rounded-md bg-core-primary px-2 py-0.5 font-jetbrains-mono text-[11px] font-bold text-core-on-primary">
                                   {toClock(section.start_seconds)}–{toClock(section.end_seconds)}
                                 </span>
@@ -1541,6 +1579,7 @@ function InsightsPageContent() {
                         {filteredPoints.map((point) => (
                           <div
                             key={`${point.title}-${point.timestamp_seconds}`}
+                            data-drag-card
                             className={`flex flex-col gap-3.5 rounded-xl p-4 transition-all ${
                               activeTimestamp === point.timestamp_seconds
                                 ? "bg-core-surface-container ring-1 ring-core-primary/30"
@@ -1550,6 +1589,14 @@ function InsightsPageContent() {
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
+                                  <DragHandle
+                                    context={{
+                                      context_id: "key-moments",
+                                      label: "Key moments",
+                                      selected_text: `[${toClock(point.timestamp_seconds)}] ${point.title}: ${point.description}`.slice(0, 1200),
+                                    }}
+                                    onDragStart={onContextDragStart}
+                                  />
                                   <span className="rounded-md bg-core-primary px-2.5 py-0.5 font-jetbrains-mono text-[11px] font-bold text-core-on-primary">
                                     {toClock(point.timestamp_seconds)}
                                   </span>
@@ -1719,7 +1766,11 @@ function InsightsPageContent() {
                     {result.analysis?.headlines.length ? (
                       <ol className="space-y-3">
                         {result.analysis.headlines.map((headline, index) => (
-                          <li key={`hl-${index}`} className="flex gap-3 rounded-xl bg-core-surface-container-low p-3">
+                          <li key={`hl-${index}`} data-drag-card className="flex items-start gap-2 rounded-xl bg-core-surface-container-low p-3">
+                            <DragHandle
+                              context={{ context_id: "highlights", label: "Highlights", selected_text: headline.slice(0, 1200) }}
+                              onDragStart={onContextDragStart}
+                            />
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-core-primary-fixed font-jetbrains-mono text-[11px] font-bold text-core-primary">
                               {index + 1}
                             </span>
@@ -1749,11 +1800,19 @@ function InsightsPageContent() {
                         result.analysis.timeline.map((section, index) => {
                           const active = activeTimestamp === section.start_seconds;
                           return (
+                            <div key={`ch-${index}-${section.start_seconds}`} data-drag-card className="flex items-center gap-1">
+                            <DragHandle
+                              context={{
+                                context_id: "chapters",
+                                label: "Chapters",
+                                selected_text: `[${toClock(section.start_seconds)}–${toClock(section.end_seconds)}] ${section.title}: ${section.bullets.join(" ")}`.slice(0, 1200),
+                              }}
+                              onDragStart={onContextDragStart}
+                            />
                             <button
-                              key={`ch-${index}-${section.start_seconds}`}
                               type="button"
                               onClick={() => seekToSeconds(section.start_seconds)}
-                              className={`group flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors ${
+                              className={`group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors ${
                                 active ? "bg-core-surface-container-low" : "hover:bg-core-surface-container-low"
                               }`}
                             >
@@ -1782,6 +1841,7 @@ function InsightsPageContent() {
                                 className={`!text-[20px] ${active ? "text-core-primary" : "text-core-outline group-hover:text-core-primary"}`}
                               />
                             </button>
+                            </div>
                           );
                         })
                       ) : (
@@ -1789,11 +1849,19 @@ function InsightsPageContent() {
                           {keyPoints.map((point) => {
                             const active = activeTimestamp === point.timestamp_seconds;
                             return (
+                              <div key={`ch-${point.timestamp_seconds}`} data-drag-card className="flex items-center gap-1">
+                              <DragHandle
+                                context={{
+                                  context_id: "chapters",
+                                  label: "Chapters",
+                                  selected_text: `[${toClock(point.timestamp_seconds)}] ${point.title}: ${point.description}`.slice(0, 1200),
+                                }}
+                                onDragStart={onContextDragStart}
+                              />
                               <button
-                                key={`ch-${point.timestamp_seconds}`}
                                 type="button"
                                 onClick={() => jumpTo(point)}
-                                className={`group flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors ${
+                                className={`group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors ${
                                   active ? "bg-core-surface-container-low" : "hover:bg-core-surface-container-low"
                                 }`}
                               >
@@ -1819,6 +1887,7 @@ function InsightsPageContent() {
                                   className={`!text-[20px] ${active ? "text-core-primary" : "text-core-outline group-hover:text-core-primary"}`}
                                 />
                               </button>
+                              </div>
                             );
                           })}
                         </>
@@ -2155,6 +2224,7 @@ function InsightsPageContent() {
           onJump={seekToSeconds}
           selectedContexts={chatContexts}
           onRemoveContext={(index) => setChatContexts((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+          onDropContext={addChatContext}
         />
       ) : null}
 
