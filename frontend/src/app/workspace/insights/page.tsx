@@ -1060,7 +1060,7 @@ function InsightsPageContent() {
               Projects
             </Link>
             <span className="text-core-outline-variant">/</span>
-            <Link href={result?.project_id ? `/workspace/history?project=${result.project_id}` : "/workspace/history"} className="font-medium transition-colors hover:text-core-primary">{result?.project_name || "Unfiled"}</Link>
+            <Link href={result?.project_id ? `/workspace/history?project=${result.project_id}` : "/workspace/history"} className="font-medium transition-colors hover:text-core-primary">{result?.project_name || "General"}</Link>
             <span className="text-core-outline-variant">/</span>
             <span className="max-w-[18rem] truncate font-semibold text-core-on-surface">{title}</span>
           </nav>
