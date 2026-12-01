@@ -142,13 +142,16 @@ export function ProcessingModal() {
     useProcessing();
   const [job, setJob] = useState<JobCreateResponse | null>(null);
   const [notifyEnabled, setNotifyEnabled] = useState(false);
+  // Why "Notify when ready" could not turn on (blocked, unsupported, prompt dismissed), shown under the button.
+  const [notifyProblem, setNotifyProblem] = useState<string | null>(null);
   const [insightsExpanded, setInsightsExpanded] = useState(true);
   const notifiedRef = useRef(false);
 
   useEffect(() => {
+    // Each job gets its own notification (a new job used to inherit "already notified").
+    notifiedRef.current = false;
     if (!activeJobId) {
       setJob(null);
-      notifiedRef.current = false;
       return;
     }
 
@@ -184,10 +187,32 @@ export function ProcessingModal() {
     if (!job || notifiedRef.current || !notifyEnabled) return;
     if (job.status === "completed" || job.status === "failed") {
       notifiedRef.current = true;
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-        new Notification(job.status === "completed" ? "Your note is ready" : "Processing failed", {
-          body: job.file_name || job.source_url || "FrameNote",
-        });
+      const done = job.status === "completed";
+      // The tab title changes too, so the result is visible even if the OS hides the pop-up.
+      if (document.hidden) {
+        const original = document.title;
+        document.title = done ? "✓ Note ready · FrameNote" : "⚠ Processing failed · FrameNote";
+        const restoreTitle = () => {
+          if (!document.hidden) {
+            document.title = original;
+            document.removeEventListener("visibilitychange", restoreTitle);
+          }
+        };
+        document.addEventListener("visibilitychange", restoreTitle);
+      }
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          const notification = new Notification(done ? "Your note is ready" : "Processing failed", {
+            body: job.file_name || job.source_url || "FrameNote",
+            tag: `framenote-job-${job.job_id}`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
+        } catch {
+          // Some browsers only allow notifications from a service worker; the tab title still updates.
+        }
       }
     }
   }, [job, notifyEnabled]);
@@ -227,14 +252,29 @@ export function ProcessingModal() {
   if (!activeJobId || !job) return null;
 
   function onNotifyClick() {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    if (Notification.permission === "granted") {
-      setNotifyEnabled(true);
+    if (notifyEnabled) {
+      setNotifyEnabled(false);
       return;
     }
-    void Notification.requestPermission().then((permission) => {
-      setNotifyEnabled(permission === "granted");
-    });
+    if (!("Notification" in window)) {
+      setNotifyProblem("This browser can't show notifications. Keep this tab open; the title will change when it's ready.");
+      return;
+    }
+    const explain = (permission: NotificationPermission) => {
+      if (permission === "granted") {
+        setNotifyProblem(null);
+        setNotifyEnabled(true);
+      } else if (permission === "denied") {
+        setNotifyProblem("Notifications are blocked for this site. Click the icon left of the address bar, allow Notifications, then try again.");
+      } else {
+        setNotifyProblem("Choose “Allow” when your browser asks, so we can notify you.");
+      }
+    };
+    if (Notification.permission !== "default") {
+      explain(Notification.permission);
+      return;
+    }
+    void Notification.requestPermission().then(explain);
   }
 
   function onPasteTranscript() {
@@ -364,7 +404,7 @@ export function ProcessingModal() {
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2.5 self-end sm:self-center">
+          <div className="flex shrink-0 flex-col items-end gap-1.5 self-end sm:self-center">
             {!isDone && !isFailed ? (
               <button
                 type="button"
@@ -372,8 +412,11 @@ export function ProcessingModal() {
                 className="inline-flex items-center gap-2 rounded-xl border border-core-outline-variant/40 bg-core-surface-container-lowest px-3.5 py-2 text-[13px] font-semibold text-core-on-surface-variant shadow-sm transition hover:bg-core-surface-container-high"
               >
                 <Icon name={notifyEnabled ? "notifications_active" : "notifications"} className="!text-[17px] text-core-primary" />
-                {notifyEnabled ? "Notifying" : "Notify when ready"}
+                {notifyEnabled ? "Notifying · tap to stop" : "Notify when ready"}
               </button>
+            ) : null}
+            {notifyProblem && !isDone && !isFailed ? (
+              <p role="alert" className="max-w-[260px] text-[11px] leading-snug text-core-error">{notifyProblem}</p>
             ) : null}
           </div>
         </div>
