@@ -12,6 +12,7 @@ import { Footer } from "@/components/Footer";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
 import { startContextDrag } from "@/lib/chatDrag";
+import { parseClock } from "@/lib/clipTime";
 import { AskVideoDrawer } from "@/components/insights/AskVideoDrawer";
 import { useSidebar } from "@/components/SidebarContext";
 import {
@@ -356,8 +357,9 @@ function InsightsPageContent() {
   const [clips, setClips] = useState<JobClip[]>([]);
   const [clipOpen, setClipOpen] = useState(false);
   const [clipTitle, setClipTitle] = useState("");
-  const [clipStart, setClipStart] = useState(0);
-  const [clipEnd, setClipEnd] = useState(30);
+  // Typed as text so people can enter "2:04"; parsed to seconds with parseClock.
+  const [clipStartText, setClipStartText] = useState("00:00");
+  const [clipEndText, setClipEndText] = useState("00:30");
   const [clipBusy, setClipBusy] = useState(false);
   const [clipError, setClipError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
@@ -605,22 +607,39 @@ function InsightsPageContent() {
     }
   }
 
-  function openClipEditor() {
+  function currentVideoSeconds(): number {
     const current = result?.youtube_video_id ? playerRef.current?.getCurrentTime() ?? playbackSeconds : videoRef.current?.currentTime ?? playbackSeconds;
     const duration = result?.duration_seconds;
-    const start = Math.max(0, Math.min(Math.floor(current), duration ? duration - 1 : Number.MAX_SAFE_INTEGER));
-    setClipStart(start);
-    setClipEnd(duration ? Math.max(start + 1, Math.min(start + 30, duration)) : start + 30);
+    return Math.max(0, Math.min(Math.floor(current), duration ? duration : Number.MAX_SAFE_INTEGER));
+  }
+
+  function openClipEditor() {
+    const duration = result?.duration_seconds;
+    const start = Math.min(currentVideoSeconds(), duration ? duration - 1 : Number.MAX_SAFE_INTEGER);
+    setClipStartText(toClock(start));
+    setClipEndText(toClock(duration ? Math.max(start + 1, Math.min(start + 30, duration)) : start + 30));
     setClipTitle("");
     setClipError(null);
     setClipOpen(true);
   }
+
+  const clipStart = parseClock(clipStartText);
+  const clipEnd = parseClock(clipEndText);
+  const clipProblem =
+    clipStart === null || clipEnd === null
+      ? "Enter times like 2:04 or 1:02:30."
+      : clipEnd <= clipStart
+        ? "End must be after start."
+        : result?.duration_seconds && clipEnd > result.duration_seconds
+          ? `The video ends at ${toClock(result.duration_seconds)}.`
+          : null;
 
   async function saveClip() {
     if (!result) return;
     setClipBusy(true);
     setClipError(null);
     try {
+      if (clipStart === null || clipEnd === null) return;
       const clip = await createJobClip(result.job_id, { title: clipTitle.trim(), start_seconds: clipStart, end_seconds: clipEnd });
       setClips((current) => [...current, clip].sort((a, b) => a.start_seconds - b.start_seconds));
       setClipOpen(false);
@@ -1191,12 +1210,41 @@ function InsightsPageContent() {
                   {clipOpen ? (
                     <div className="space-y-2 rounded-xl bg-core-surface-container-low p-3">
                       <input aria-label="Clip title" value={clipTitle} onChange={(event) => setClipTitle(event.target.value)} maxLength={120} placeholder="Clip title" className="w-full rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-3 py-2 text-sm" />
-                      <div className="flex items-center gap-2 text-xs text-core-on-surface-variant">
-                        <label>Start (seconds)<input type="number" min={0} value={clipStart} onChange={(event) => setClipStart(Number(event.target.value))} className="ml-1 w-20 rounded-lg border px-2 py-1" /></label>
-                        <label>End (seconds)<input type="number" min={1} value={clipEnd} onChange={(event) => setClipEnd(Number(event.target.value))} className="ml-1 w-20 rounded-lg border px-2 py-1" /></label>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-core-on-surface-variant">
+                        {([
+                          ["Start", clipStartText, setClipStartText],
+                          ["End", clipEndText, setClipEndText],
+                        ] as const).map(([label, value, setValue]) => (
+                          <label key={label} className="flex items-center gap-1.5">
+                            {label}
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="2:04"
+                              value={value}
+                              onChange={(event) => setValue(event.target.value)}
+                              onBlur={() => {
+                                const seconds = parseClock(value);
+                                if (seconds !== null) setValue(toClock(seconds));
+                              }}
+                              aria-label={`Clip ${label.toLowerCase()} time`}
+                              className={`w-24 rounded-lg border bg-core-surface-container-lowest px-2 py-1 font-jetbrains-mono text-core-on-surface ${parseClock(value) === null ? "border-core-error" : "border-core-outline-variant/40"}`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setValue(toClock(currentVideoSeconds()))}
+                              title={`Set ${label.toLowerCase()} to where the video is now`}
+                              className="flex items-center gap-1 rounded-lg bg-core-primary-fixed px-2 py-1 text-[11px] font-semibold text-core-primary hover:bg-core-surface-container-high"
+                            >
+                              <Icon name="my_location" className="!text-[14px]" />
+                              Now
+                            </button>
+                          </label>
+                        ))}
                       </div>
+                      {clipProblem ? <p className="text-xs text-core-error">{clipProblem}</p> : null}
                       {clipError ? <p role="alert" className="text-xs text-core-error">{clipError}</p> : null}
-                      <div className="flex gap-2"><button type="button" onClick={() => setClipOpen(false)} className="rounded-lg px-3 py-1.5 text-xs font-semibold">Cancel</button><button type="button" onClick={() => void saveClip()} disabled={clipBusy || !clipTitle.trim() || !Number.isInteger(clipStart) || !Number.isInteger(clipEnd) || clipStart < 0 || clipEnd <= clipStart} className="rounded-lg bg-core-primary px-3 py-1.5 text-xs font-semibold text-core-on-primary disabled:opacity-50">{clipBusy ? "Saving…" : "Save clip"}</button></div>
+                      <div className="flex gap-2"><button type="button" onClick={() => setClipOpen(false)} className="rounded-lg px-3 py-1.5 text-xs font-semibold">Cancel</button><button type="button" onClick={() => void saveClip()} disabled={clipBusy || !clipTitle.trim() || clipProblem !== null} className="rounded-lg bg-core-primary px-3 py-1.5 text-xs font-semibold text-core-on-primary disabled:opacity-50">{clipBusy ? "Saving…" : "Save clip"}</button></div>
                     </div>
                   ) : clipError ? <p role="alert" className="text-xs text-core-error">{clipError}</p> : null}
                   {clips.length ? <ul className="space-y-1">{clips.map((clip) => <li key={clip.clip_id} className="flex items-center gap-2 rounded-lg bg-core-surface-container-low px-3 py-2 text-xs"><button type="button" onClick={() => seekToSeconds(clip.start_seconds)} className="min-w-0 flex-1 truncate text-left font-semibold text-core-primary" title={`Play from ${toClock(clip.start_seconds)}`}>{toClock(clip.start_seconds)}–{toClock(clip.end_seconds)} · {clip.title}</button>{result.is_owner ? <button type="button" onClick={() => void removeClip(clip.clip_id)} aria-label={`Remove ${clip.title}`} className="font-semibold text-core-error">Remove</button> : null}</li>)}</ul> : <p className="text-xs text-core-on-surface-variant">No clips saved yet.</p>}
