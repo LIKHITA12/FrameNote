@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     youtube_gemini_fallback: bool = True
     youtube_gemini_max_seconds: int = 3 * 60 * 60
     youtube_gemini_timeout_seconds: int = 600
+    # Voice diarization (who spoke when) via Gemini; skipped for recordings longer than the cap.
+    diarization_enabled: bool = True
+    diarization_max_seconds: int = 2 * 60 * 60
     # Public video link ingestion limits and its local-test escape hatch.
     video_url_max_bytes: int = 2 * 1024 * 1024 * 1024
     video_url_timeout_seconds: int = 900

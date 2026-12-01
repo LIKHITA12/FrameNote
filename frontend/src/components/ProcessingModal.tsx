@@ -142,13 +142,16 @@ export function ProcessingModal() {
     useProcessing();
   const [job, setJob] = useState<JobCreateResponse | null>(null);
   const [notifyEnabled, setNotifyEnabled] = useState(false);
+  // Why "Notify when ready" could not turn on (blocked, unsupported, prompt dismissed), shown under the button.
+  const [notifyProblem, setNotifyProblem] = useState<string | null>(null);
   const [insightsExpanded, setInsightsExpanded] = useState(true);
   const notifiedRef = useRef(false);
 
   useEffect(() => {
+    // Each job gets its own notification (a new job used to inherit "already notified").
+    notifiedRef.current = false;
     if (!activeJobId) {
       setJob(null);
-      notifiedRef.current = false;
       return;
     }
 
@@ -184,10 +187,32 @@ export function ProcessingModal() {
     if (!job || notifiedRef.current || !notifyEnabled) return;
     if (job.status === "completed" || job.status === "failed") {
       notifiedRef.current = true;
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-        new Notification(job.status === "completed" ? "Your note is ready" : "Processing failed", {
-          body: job.file_name || job.source_url || "FrameNote",
-        });
+      const done = job.status === "completed";
+      // The tab title changes too, so the result is visible even if the OS hides the pop-up.
+      if (document.hidden) {
+        const original = document.title;
+        document.title = done ? "✓ Note ready · FrameNote" : "⚠ Processing failed · FrameNote";
+        const restoreTitle = () => {
+          if (!document.hidden) {
+            document.title = original;
+            document.removeEventListener("visibilitychange", restoreTitle);
+          }
+        };
+        document.addEventListener("visibilitychange", restoreTitle);
+      }
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          const notification = new Notification(done ? "Your note is ready" : "Processing failed", {
+            body: job.file_name || job.source_url || "FrameNote",
+            tag: `framenote-job-${job.job_id}`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
+        } catch {
+          // Some browsers only allow notifications from a service worker; the tab title still updates.
+        }
       }
     }
   }, [job, notifyEnabled]);
@@ -227,14 +252,29 @@ export function ProcessingModal() {
   if (!activeJobId || !job) return null;
 
   function onNotifyClick() {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    if (Notification.permission === "granted") {
-      setNotifyEnabled(true);
+    if (notifyEnabled) {
+      setNotifyEnabled(false);
       return;
     }
-    void Notification.requestPermission().then((permission) => {
-      setNotifyEnabled(permission === "granted");
-    });
+    if (!("Notification" in window)) {
+      setNotifyProblem("This browser can't show notifications. Keep this tab open; the title will change when it's ready.");
+      return;
+    }
+    const explain = (permission: NotificationPermission) => {
+      if (permission === "granted") {
+        setNotifyProblem(null);
+        setNotifyEnabled(true);
+      } else if (permission === "denied") {
+        setNotifyProblem("Notifications are blocked for this site. Click the icon left of the address bar, allow Notifications, then try again.");
+      } else {
+        setNotifyProblem("Choose “Allow” when your browser asks, so we can notify you.");
+      }
+    };
+    if (Notification.permission !== "default") {
+      explain(Notification.permission);
+      return;
+    }
+    void Notification.requestPermission().then(explain);
   }
 
   function onPasteTranscript() {
@@ -269,33 +309,70 @@ export function ProcessingModal() {
   const thumbnail = jobThumbnail(job);
 
   if (minimized) {
+    // A floating card that has to be noticed over any page in either theme: solid surface,
+    // a status-coloured edge and glow, a live progress bar, and a clear primary action.
+    const tone = isDone
+      ? { edge: "border-state-success", glow: "shadow-[0_0_0_4px_rgb(var(--state-success)/0.18),0_18px_40px_-12px_rgb(0_0_0/0.45)]", icon: "bg-state-success text-white dark:text-core-background" }
+      : isFailed
+        ? { edge: "border-core-error", glow: "shadow-[0_0_0_4px_rgb(var(--core-error)/0.18),0_18px_40px_-12px_rgb(0_0_0/0.45)]", icon: "bg-core-error text-white dark:text-core-background" }
+        : { edge: "border-core-primary", glow: "shadow-[0_0_0_4px_rgb(var(--core-primary)/0.18),0_18px_40px_-12px_rgb(0_0_0/0.45)]", icon: "bg-core-primary text-core-on-primary" };
     return (
-      <div className="fixed bottom-6 right-8 z-[100] flex items-center gap-3.5 rounded-full border border-core-outline-variant/40 bg-core-surface/95 px-4 py-2.5 shadow-lg backdrop-blur-md">
-        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-core-primary/10 text-core-primary">
-          <Icon name={isDone ? "check_circle" : isFailed ? "error" : "sync"} className={`!text-[18px] ${!isDone && !isFailed ? "animate-spin" : ""}`} />
+      <div
+        role="status"
+        aria-live="polite"
+        className={`fixed bottom-6 right-6 z-[100] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-2xl border-2 bg-core-surface-container-lowest dark:bg-core-surface-container-high ${tone.edge} ${tone.glow} animate-[pill-in_300ms_ease-out]`}
+      >
+        <div className="flex items-center gap-3 px-4 py-3">
+          <div className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone.icon}`}>
+            {isDone ? <span className="absolute inset-0 animate-ping rounded-full bg-state-success opacity-30" /> : null}
+            <Icon name={isDone ? "check" : isFailed ? "priority_high" : "sync"} className={`relative !text-[22px] ${!isDone && !isFailed ? "animate-spin" : ""}`} />
+          </div>
+          <button type="button" onClick={restore} className="flex min-w-0 flex-1 flex-col items-start text-left" title="Show progress">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-core-on-surface-variant">
+              {isDone ? "Your note is ready" : isFailed ? "Processing failed" : "Processing in background"}
+            </span>
+            <span className="block w-full truncate text-sm font-semibold text-core-on-surface">{sourceLabel}</span>
+          </button>
+          {isDone ? (
+            <button
+              type="button"
+              onClick={onViewInsights}
+              className="shrink-0 rounded-xl bg-core-primary px-3.5 py-2 text-xs font-semibold text-core-on-primary shadow-sm transition hover:opacity-90"
+            >
+              View
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={restore}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-core-on-surface-variant transition hover:bg-core-surface-container hover:text-core-primary"
+              title="Expand"
+              aria-label="Expand processing window"
+            >
+              <Icon name="open_in_full" className="!text-[17px]" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={dismiss}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-core-on-surface-variant transition hover:bg-core-surface-container hover:text-danger"
+            title="Dismiss"
+            aria-label="Dismiss"
+          >
+            <Icon name="close" className="!text-[17px]" />
+          </button>
         </div>
-        <button type="button" onClick={restore} className="flex min-w-0 flex-col items-start text-left">
-          <span className="block max-w-[200px] truncate text-sm font-semibold text-core-on-surface">{sourceLabel}</span>
-          <span className="text-xs text-core-on-surface-variant">
-            {isDone ? "Ready to view" : isFailed ? "Processing failed" : `Stage ${stage}/4 · ${percent}%`}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={restore}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-core-on-surface-variant transition hover:bg-core-surface-container hover:text-core-primary"
-          title="Expand"
-        >
-          <Icon name="open_in_full" className="!text-[16px]" />
-        </button>
-        <button
-          type="button"
-          onClick={dismiss}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-core-on-surface-variant transition hover:bg-core-surface-container hover:text-danger"
-          title="Dismiss"
-        >
-          <Icon name="close" className="!text-[16px]" />
-        </button>
+        {!isDone && !isFailed ? (
+          <div className="px-4 pb-3">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-core-on-surface-variant">
+              <span>Stage {stage} of 4</span>
+              <span className="font-jetbrains-mono text-core-primary">{percent}%</span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-core-surface-container dark:bg-core-surface-container-highest">
+              <div className="h-full rounded-full bg-core-primary transition-[width] duration-500 ease-out" style={{ width: `${percent}%` }} />
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -327,7 +404,7 @@ export function ProcessingModal() {
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2.5 self-end sm:self-center">
+          <div className="flex shrink-0 flex-col items-end gap-1.5 self-end sm:self-center">
             {!isDone && !isFailed ? (
               <button
                 type="button"
@@ -335,8 +412,11 @@ export function ProcessingModal() {
                 className="inline-flex items-center gap-2 rounded-xl border border-core-outline-variant/40 bg-core-surface-container-lowest px-3.5 py-2 text-[13px] font-semibold text-core-on-surface-variant shadow-sm transition hover:bg-core-surface-container-high"
               >
                 <Icon name={notifyEnabled ? "notifications_active" : "notifications"} className="!text-[17px] text-core-primary" />
-                {notifyEnabled ? "Notifying" : "Notify when ready"}
+                {notifyEnabled ? "Notifying · tap to stop" : "Notify when ready"}
               </button>
+            ) : null}
+            {notifyProblem && !isDone && !isFailed ? (
+              <p role="alert" className="max-w-[260px] text-[11px] leading-snug text-core-error">{notifyProblem}</p>
             ) : null}
           </div>
         </div>
