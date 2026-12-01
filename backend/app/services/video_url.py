@@ -34,6 +34,7 @@ import httpx
 
 from app.core.config import settings
 from app.models.job import Job
+from app.services import diarization
 from app.services.creator_chapters import chapters_from_ytdlp
 from app.services.pipeline import extract_youtube_video_id
 from app.services.youtube_transcript import (
@@ -504,6 +505,16 @@ def run_public_video_pipeline(
     if not transcript.strip():
         raise ValueError("No speech could be transcribed from that video")
 
+    # Who spoke when. Only YouTube can be diarized here: Gemini fetches the link itself, while other
+    # links' audio is already deleted after transcription.
+    speaker_airtime: list[dict[str, Any]] = []
+    named_speakers: list[str] = []
+    if source.is_youtube and source.youtube_video_id and diarization.diarization_enabled(job, duration_seconds):
+        segments, speaker_airtime, named_speakers = diarization.apply_diarization(
+            segments,
+            diarization.diarize_youtube(source.youtube_video_id, diarization.video_details(source.title, source.info())),
+        )
+
     result = analyse_transcript(
         transcript=transcript,
         segments=segments,
@@ -513,7 +524,8 @@ def run_public_video_pipeline(
         on_summary_done=(lambda: on_stage(3)) if on_stage else None,
         chapters=list(source.chapters),
     )
-    result["speaker_airtime"] = []
+    result["speaker_airtime"] = speaker_airtime
+    diarization.merge_participants(result.get("analysis"), named_speakers, len(speaker_airtime), source.info())
     result["transcription_model"] = transcription_models[-1] if transcription_models else None
     result["source_title"] = source.title
     result["source_provider"] = source.provider

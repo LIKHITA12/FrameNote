@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.models.job import Job
 from app.services.analysis import build_detailed_analysis
 from app.services.creator_chapters import chapter_starts, chapters_prompt_block, snap_seconds
+from app.services import diarization
 from app.services.storage import persist_processed_asset, resolve_uploaded_object_path
 
 # Frames sampled purely so the analyzer can read the on-screen participant names.
@@ -106,6 +107,10 @@ def run_job_pipeline(
         job, on_stage=on_stage, on_duration=on_duration, on_model=transcription_models.append
     )
 
+    named_speakers: list[str] = []
+    if not speaker_airtime and diarization.diarization_enabled(job, duration_seconds):
+        segments, speaker_airtime, named_speakers = _diarize(job, media_path, segments)
+
     participant_frames: list[Path] = []
     if detailed and media_path is not None:
         participant_frames = _extract_participant_frames(
@@ -124,6 +129,7 @@ def run_job_pipeline(
         on_summary=on_summary,
     )
     result["speaker_airtime"] = speaker_airtime
+    diarization.merge_participants(result.get("analysis"), named_speakers, len(speaker_airtime), None)
     result["transcription_model"] = transcription_models[-1] if transcription_models else None
 
     if job.source_type == "upload" and media_path is not None:
@@ -139,6 +145,29 @@ def run_job_pipeline(
         on_stage(4)
 
     return result
+
+
+def _diarize(
+    job: Job, media_path: Path | None, segments: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Who spoke when, for an upload (its audio) or a YouTube job (Gemini fetches the link)."""
+    if not segments:
+        return segments, [], []
+    details = diarization.video_details(job.file_name, None)
+    result = None
+    if job.source_type == "youtube" and job.youtube_video_id:
+        result = diarization.diarize_youtube(job.youtube_video_id, details)
+    elif media_path is not None:
+        try:
+            audio_path = extract_audio_track(Path(media_path))
+        except Exception as exc:
+            logger.warning("Skipping diarization: audio extraction failed (%s)", exc)
+            return segments, [], []
+        try:
+            result = diarization.diarize_audio_file(audio_path, details)
+        finally:
+            shutil.rmtree(audio_path.parent, ignore_errors=True)
+    return diarization.apply_diarization(segments, result)
 
 
 def _build_transcript(

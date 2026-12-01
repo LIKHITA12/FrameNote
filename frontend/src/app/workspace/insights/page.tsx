@@ -1298,8 +1298,8 @@ function InsightsPageContent() {
 
                     {!(result.speaker_airtime ?? []).length && !result.analysis.participants.names.length ? (
                       <p className="text-sm text-core-on-surface-variant">
-                        Per-speaker airtime breakdown isn&apos;t available yet — it requires voice diarization, which
-                        hasn&apos;t been enabled for this workspace.
+                        We couldn&apos;t tell the voices apart for this recording. Speaker detection runs on new
+                        uploads and YouTube videos up to 2 hours long; other links and older notes don&apos;t have it.
                       </p>
                     ) : null}
                   </SectionCard>

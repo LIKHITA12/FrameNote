@@ -165,7 +165,13 @@ def _build_chunks(
 
 
 def _chunk_from_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
-    lines = [f"[{_clock(segment['start'])}] {segment['text']}" for segment in segments]
+    # Speaker labels (from diarization or an imported transcript) help the model attribute questions.
+    lines = [
+        f"[{_clock(segment['start'])}] "
+        + (f"{segment['speaker']}: " if segment.get("speaker") and not str(segment["text"]).startswith(f"{segment['speaker']}:") else "")
+        + str(segment["text"])
+        for segment in segments
+    ]
     return {
         "start_seconds": int(segments[0]["start"]),
         "end_seconds": int(segments[-1]["end"]),
