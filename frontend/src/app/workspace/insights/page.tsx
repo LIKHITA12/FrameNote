@@ -6,7 +6,8 @@ import { useSearchParams } from "next/navigation";
 import YouTube from "react-youtube";
 
 import { AppSidebar } from "@/components/AppSidebar";
-import { AppTopbar } from "@/components/AppTopbar";
+import { AppTopbar, OPEN_TOUR_EVENT } from "@/components/AppTopbar";
+import { ProductTour, TourStep } from "@/components/ProductTour";
 import { Footer } from "@/components/Footer";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
@@ -344,6 +345,14 @@ function InsightsPageContent() {
   const [leftTab, setLeftTab] = useState<LeftTab>("moments");
   const [exportOpen, setExportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  // The topbar lightbulb opens this page's own tour.
+  useEffect(() => {
+    const open = () => setTourOpen(true);
+    window.addEventListener(OPEN_TOUR_EVENT, open);
+    return () => window.removeEventListener(OPEN_TOUR_EVENT, open);
+  }, []);
   const [chatContexts, setChatContexts] = useState<VideoChatContext[]>([REPORT_CHAT_CONTEXT.summary]);
   useEffect(() => {
     if (tab === "transcript" && !result?.transcript_text) {
@@ -878,7 +887,7 @@ function InsightsPageContent() {
   const titleBlock = (
     <>
       <h1 className="font-display text-[32px] font-bold leading-10 tracking-tight text-core-on-surface break-words">{title}</h1>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div data-tour="note-meta" className="flex flex-wrap items-center gap-2.5">
         {result?.is_owner ? (
           <label className="flex items-center gap-2 text-xs font-medium text-core-on-surface-variant">
             Project
@@ -956,6 +965,7 @@ function InsightsPageContent() {
       ) : null}
       <button
         type="button"
+        data-tour="note-ask"
         onClick={() => setChatOpen(true)}
         disabled={status !== "completed" || !result?.transcript_text}
         title={result?.transcript_text ? "Ask questions grounded in this video's transcript" : "A completed transcript is required"}
@@ -973,7 +983,7 @@ function InsightsPageContent() {
         {busy ? "Refreshing" : "Refresh"}
       </button>
 
-      <div className="relative inline-block text-left" ref={exportRef}>
+      <div data-tour="note-export" className="relative inline-block text-left" ref={exportRef}>
         <button
           type="button"
           onClick={() => setExportOpen((open) => !open)}
@@ -1092,7 +1102,7 @@ function InsightsPageContent() {
               {/* LEFT COLUMN */}
               <div className="order-4 flex min-w-0 flex-col gap-6 lg:order-none lg:col-span-7 lg:col-start-1 lg:row-start-2">
                 <SectionCard className="flex flex-col overflow-hidden !shadow-[0_12px_32px_rgba(15,23,42,0.08)]">
-                  <div className="relative aspect-video w-full overflow-hidden bg-core-inverse-surface">
+                  <div data-tour="note-video" className="relative aspect-video w-full overflow-hidden bg-core-inverse-surface">
                     {result.youtube_video_id ? (
                       <YouTube
                         videoId={result.youtube_video_id}
@@ -1222,7 +1232,7 @@ function InsightsPageContent() {
                 </div>
 
                 {/* Notes navigation */}
-                <div className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
+                <div data-tour="note-left-tabs" className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
                   {(
                     isPro
                       ? [
@@ -1579,7 +1589,7 @@ function InsightsPageContent() {
               {/* RIGHT HEADER (row 1) — shares row 1 with the title so the panel below lines up with the video card. */}
               <div className="order-2 flex min-w-0 flex-col gap-6 lg:order-none lg:col-span-5 lg:col-start-8 lg:row-start-1">
                 {actionsBar}
-                <div className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
+                <div data-tour="note-right-tabs" className="flex items-center gap-1 overflow-x-auto rounded-2xl bg-core-surface-container p-1 shadow-inner">
                   {(
                     [
                       { id: "summary" as const, label: "Summary", icon: "auto_awesome" },
@@ -2190,9 +2200,45 @@ function InsightsPageContent() {
           </div>
         </div>
       ) : null}
+      {tourOpen ? <ProductTour steps={NOTE_TOUR_STEPS} onClose={() => setTourOpen(false)} /> : null}
     </div>
   );
 }
+
+// Tour for the note page, opened from the topbar lightbulb. Targets are data-tour attributes below;
+// a step whose target is missing (e.g. a tab bar not rendered yet) shows centered instead.
+const NOTE_TOUR_STEPS: TourStep[] = [
+  {
+    target: "[data-tour='note-meta']",
+    title: "Your note at a glance",
+    body: "Where the video came from, how long it is, how many key moments were found, and which project it belongs to.",
+  },
+  {
+    target: "[data-tour='note-video']",
+    title: "Watch while you read",
+    body: "The video plays right here. Clicking any time in your notes jumps the video to that moment.",
+  },
+  {
+    target: "[data-tour='note-left-tabs']",
+    title: "Key moments, detailed notes and speakers",
+    body: "Jump points for each topic, the chapter-by-chapter notes, and who is speaking in the video.",
+  },
+  {
+    target: "[data-tour='note-right-tabs']",
+    title: "Summary, highlights and transcript",
+    body: "The short write-up, the key takeaways, a chapter list, and every word that was said.",
+  },
+  {
+    target: "[data-tour='note-ask']",
+    title: "Ask this video",
+    body: "Ask questions in plain words. Answers come from this video's transcript, with times you can click.",
+  },
+  {
+    target: "[data-tour='note-export']",
+    title: "Share and export",
+    body: "Download your notes as a PDF or other formats, or share them with your team.",
+  },
+];
 
 export default function InsightsPage() {
   return (

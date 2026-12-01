@@ -110,10 +110,9 @@ export function AppTopbar() {
     router.push(term ? `/workspace/history?q=${encodeURIComponent(term)}` : "/workspace/history");
   }
 
-  // The tour highlights parts of the dashboard, so it can only run there: open it in place
-  // on the dashboard, and from any other page go to the dashboard and open it on arrival.
   function onTourClick() {
-    if (pathname === "/") {
+    // Pages with their own tour (dashboard, note page) open it in place; others go to the dashboard tour.
+    if (pathname === "/" || pathname?.startsWith("/workspace/insights")) {
       window.dispatchEvent(new Event(OPEN_TOUR_EVENT));
     } else {
       router.push("/?tour=1");
