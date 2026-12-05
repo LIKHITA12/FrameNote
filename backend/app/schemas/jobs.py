@@ -216,6 +216,12 @@ class JobClipRequest(BaseModel):
     start_seconds: int = Field(ge=0)
     # Equal to start_seconds for a single-moment bookmark.
     end_seconds: int = Field(ge=0)
+    # Solo Pro only; the API rejects notes from other plans.
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class JobClipNotesUpdateRequest(BaseModel):
+    notes: str | None = Field(default=None, max_length=1000)
 
 
 class JobClipResponse(BaseModel):
@@ -224,6 +230,7 @@ class JobClipResponse(BaseModel):
     title: str
     start_seconds: int
     end_seconds: int
+    notes: str | None = None
     created_at: datetime
 
 

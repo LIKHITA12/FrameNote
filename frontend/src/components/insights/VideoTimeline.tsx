@@ -10,6 +10,12 @@ function Icon({ name, className = "" }: { name: string; className?: string }) {
   );
 }
 
+/** Hover text for a clip marker: time, title and the first line of its notes. */
+function clipTooltip(clip: JobClip, time: string): string {
+  const note = (clip.notes ?? "").split("\n")[0].trim();
+  return note ? `${time} · ${clip.title}\n${note.length > 120 ? `${note.slice(0, 117)}…` : note}` : `${time} · ${clip.title}`;
+}
+
 function clock(totalSeconds: number): string {
   const safe = Math.max(0, Math.round(totalSeconds));
   const hours = Math.floor(safe / 3600);
@@ -77,7 +83,7 @@ export function VideoTimeline({
             <button
               key={clip.clip_id}
               type="button"
-              title={`${clock(clip.start_seconds)}–${clock(clip.end_seconds)} · ${clip.title}`}
+              title={clipTooltip(clip, `${clock(clip.start_seconds)}–${clock(clip.end_seconds)}`)}
               aria-label={`Play clip ${clip.title} from ${clock(clip.start_seconds)}`}
               onClick={(event) => {
                 event.stopPropagation();
@@ -111,7 +117,7 @@ export function VideoTimeline({
             <button
               key={clip.clip_id}
               type="button"
-              title={`${clock(clip.start_seconds)} · ${clip.title}`}
+              title={clipTooltip(clip, clock(clip.start_seconds))}
               aria-label={`Play bookmark ${clip.title} at ${clock(clip.start_seconds)}`}
               onClick={(event) => {
                 event.stopPropagation();

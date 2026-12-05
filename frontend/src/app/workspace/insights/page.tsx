@@ -14,6 +14,7 @@ import { useProcessing } from "@/components/ProcessingContext";
 import { startContextDrag } from "@/lib/chatDrag";
 import { parseClock } from "@/lib/clipTime";
 import { VideoTimeline } from "@/components/insights/VideoTimeline";
+import { CLIP_NOTES_MAX, ClipList } from "@/components/insights/ClipList";
 import { AskVideoDrawer } from "@/components/insights/AskVideoDrawer";
 import { useSidebar } from "@/components/SidebarContext";
 import {
@@ -21,6 +22,7 @@ import {
   addJobActionItem,
   assignJobProject,
   createJobClip,
+  updateJobClipNotes,
   deleteJobClip,
   generatePdf,
   getDetailedKeyMoments,
@@ -388,6 +390,7 @@ function InsightsPageContent() {
   const [clips, setClips] = useState<JobClip[]>([]);
   const [clipOpen, setClipOpen] = useState(false);
   const [clipTitle, setClipTitle] = useState("");
+  const [clipNotes, setClipNotes] = useState("");
   // Typed as text so people can enter "2:04"; parsed to seconds with parseClock.
   const [clipStartText, setClipStartText] = useState("00:00");
   const [clipEndText, setClipEndText] = useState("00:30");
@@ -655,6 +658,7 @@ function InsightsPageContent() {
     setClipStartText(toClock(start));
     setClipEndText(toClock(duration ? Math.max(start + 1, Math.min(start + 30, duration)) : start + 30));
     setClipTitle("");
+    setClipNotes("");
     setClipError(null);
     setClipMode("range");
     setClipOpen(true);
@@ -677,7 +681,12 @@ function InsightsPageContent() {
     setClipError(null);
     try {
       if (clipStart === null || clipEnd === null) return;
-      const clip = await createJobClip(result.job_id, { title: clipTitle.trim(), start_seconds: clipStart, end_seconds: clipEnd });
+      const clip = await createJobClip(result.job_id, {
+        title: clipTitle.trim(),
+        start_seconds: clipStart,
+        end_seconds: clipEnd,
+        notes: isPro && clipNotes.trim() ? clipNotes.trim() : null,
+      });
       setClips((current) => [...current, clip].sort((a, b) => a.start_seconds - b.start_seconds));
       setClipOpen(false);
     } catch (saveError) {
@@ -685,6 +694,12 @@ function InsightsPageContent() {
     } finally {
       setClipBusy(false);
     }
+  }
+
+  async function saveClipNotes(clipId: string, notes: string) {
+    if (!result) return;
+    const updated = await updateJobClipNotes(result.job_id, clipId, notes);
+    setClips((current) => current.map((clip) => (clip.clip_id === clipId ? updated : clip)));
   }
 
   async function removeClip(clipId: string) {
@@ -1286,6 +1301,24 @@ function InsightsPageContent() {
                         ))}
                       </div>
                       <input aria-label="Clip title" value={clipTitle} onChange={(event) => setClipTitle(event.target.value)} maxLength={120} placeholder="Clip title" className="w-full rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-3 py-2 text-sm" />
+                      {isPro ? (
+                        <div>
+                          <textarea
+                            aria-label="Clip notes"
+                            value={clipNotes}
+                            onChange={(event) => setClipNotes(event.target.value.slice(0, CLIP_NOTES_MAX))}
+                            rows={3}
+                            placeholder="Notes about this moment (optional)…"
+                            className="w-full resize-y rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-3 py-2 text-sm"
+                          />
+                          <p className="text-right font-jetbrains-mono text-[10px] text-core-outline">{clipNotes.length}/{CLIP_NOTES_MAX}</p>
+                        </div>
+                      ) : (
+                        <Link href="/upgrade" className="flex items-center gap-1.5 rounded-lg border border-dashed border-core-outline-variant/50 px-3 py-2 text-xs font-semibold text-core-primary hover:bg-core-primary-fixed">
+                          <Icon name="lock" className="!text-[15px]" />
+                          Add notes to clips with Solo Pro
+                        </Link>
+                      )}
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-core-on-surface-variant">
                         {(clipMode === "moment"
                           ? ([["At", clipStartText, setClipStartText]] as const)
@@ -1326,11 +1359,14 @@ function InsightsPageContent() {
                       <div className="flex gap-2"><button type="button" onClick={() => setClipOpen(false)} className="rounded-lg px-3 py-1.5 text-xs font-semibold">Cancel</button><button type="button" onClick={() => void saveClip()} disabled={clipBusy || !clipTitle.trim() || clipProblem !== null} className="rounded-lg bg-core-primary px-3 py-1.5 text-xs font-semibold text-core-on-primary disabled:opacity-50">{clipBusy ? "Saving…" : "Save clip"}</button></div>
                     </div>
                   ) : clipError ? <p role="alert" className="text-xs text-core-error">{clipError}</p> : null}
-                  {clips.length ? <ul className="space-y-1">{clips.map((clip) => <li key={clip.clip_id} className="flex items-center gap-2 rounded-lg bg-core-surface-container-low px-3 py-2 text-xs"><button type="button" onClick={() => seekToSeconds(clip.start_seconds)} className="min-w-0 flex-1 truncate text-left font-semibold text-core-primary" title={`Play from ${toClock(clip.start_seconds)}`}>{clip.end_seconds === clip.start_seconds ? (
-                    <span className="inline-flex items-center gap-1"><Icon name="location_on" className="!text-[14px]" />{toClock(clip.start_seconds)} · {clip.title}</span>
-                  ) : (
-                    <>{toClock(clip.start_seconds)}–{toClock(clip.end_seconds)} · {clip.title}</>
-                  )}</button>{result.is_owner ? <button type="button" onClick={() => void removeClip(clip.clip_id)} aria-label={`Remove ${clip.title}`} className="font-semibold text-core-error">Remove</button> : null}</li>)}</ul> : <p className="text-xs text-core-on-surface-variant">No clips saved yet.</p>}
+                  <ClipList
+                    clips={clips}
+                    isOwner={Boolean(result.is_owner)}
+                    isPro={isPro}
+                    onSeek={seekToSeconds}
+                    onRemove={(clipId) => void removeClip(clipId)}
+                    onSaveNotes={saveClipNotes}
+                  />
                 </SectionCard>
 
                 {/* About this video: channel, date and description from the video page (linked videos) */}

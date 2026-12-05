@@ -7,13 +7,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
-from app.api.routes import create_job_clip, delete_job_clip, list_job_clips, update_job_notes
+from app.api.routes import create_job_clip, delete_job_clip, list_job_clips, update_job_clip_notes, update_job_notes
 from app.db import Base
 from app.models.job import Job
 from app.models.job_collaborator import JobCollaborator
 from app.models.subscription import Subscription
 from app.models.user import User
-from app.schemas.jobs import JobClipRequest, JobNotesUpdateRequest
+from app.schemas.jobs import JobClipNotesUpdateRequest, JobClipRequest, JobNotesUpdateRequest
 
 
 class NotesAndClipsTests(unittest.TestCase):
@@ -97,6 +97,40 @@ class NotesAndClipsTests(unittest.TestCase):
         delete_job_clip(self.job.id, moment.clip_id, db=self.db, current_user=self.owner)
         delete_job_clip(self.job.id, clip.clip_id, db=self.db, current_user=self.owner)
         self.assertEqual(list_job_clips(self.job.id, db=self.db, current_user=self.owner), [])
+
+
+    def test_clip_notes_are_pro_only_and_editable(self) -> None:
+        with self.assertRaises(HTTPException) as free_denied:
+            create_job_clip(
+                self.job.id, JobClipRequest(title="Tip", start_seconds=5, end_seconds=5, notes="Try tonight"),
+                db=self.db, current_user=self.owner,
+            )
+        self.assertEqual(free_denied.exception.status_code, 403)
+
+        plain = create_job_clip(self.job.id, JobClipRequest(title="Tip", start_seconds=5, end_seconds=5), db=self.db, current_user=self.owner)
+        self.assertIsNone(plain.notes)
+        with self.assertRaises(HTTPException) as free_edit:
+            update_job_clip_notes(self.job.id, plain.clip_id, JobClipNotesUpdateRequest(notes="Later"), db=self.db, current_user=self.owner)
+        self.assertEqual(free_edit.exception.status_code, 403)
+
+        subscription = self.db.query(Subscription).filter_by(user_id=self.owner.id).one()
+        subscription.tier = "pro"
+        self.db.commit()
+        noted = create_job_clip(
+            self.job.id, JobClipRequest(title="Eye rule", start_seconds=20, end_seconds=28, notes="  Try the tapping method  "),
+            db=self.db, current_user=self.owner,
+        )
+        self.assertEqual(noted.notes, "Try the tapping method")
+        edited = update_job_clip_notes(self.job.id, plain.clip_id, JobClipNotesUpdateRequest(notes="Compare routines"), db=self.db, current_user=self.owner)
+        self.assertEqual(edited.notes, "Compare routines")
+        cleared = update_job_clip_notes(self.job.id, plain.clip_id, JobClipNotesUpdateRequest(notes="   "), db=self.db, current_user=self.owner)
+        self.assertIsNone(cleared.notes)
+
+        listed = {clip.title: clip.notes for clip in list_job_clips(self.job.id, db=self.db, current_user=self.viewer)}
+        self.assertEqual(listed["Eye rule"], "Try the tapping method")
+        with self.assertRaises(HTTPException) as viewer_denied:
+            update_job_clip_notes(self.job.id, noted.clip_id, JobClipNotesUpdateRequest(notes="Viewer"), db=self.db, current_user=self.viewer)
+        self.assertEqual(viewer_denied.exception.status_code, 404)
 
 
 if __name__ == "__main__":
