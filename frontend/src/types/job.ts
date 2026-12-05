@@ -300,6 +300,8 @@ export interface JobClip {
   title: string;
   start_seconds: number;
   end_seconds: number;
+  /** Solo Pro clip notes. */
+  notes?: string | null;
   created_at: string;
 }
 
@@ -307,6 +309,7 @@ export interface JobClipRequest {
   title: string;
   start_seconds: number;
   end_seconds: number;
+  notes?: string | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -32,6 +32,7 @@ from app.schemas.jobs import (
     JobCreateRequest,
     JobCreateResponse,
     JobNotesUpdateRequest,
+    JobClipNotesUpdateRequest,
     JobClipRequest,
     JobClipResponse,
     ProjectRequest,
@@ -509,8 +510,19 @@ def update_job_notes(
 def _clip_response(clip: JobClip) -> JobClipResponse:
     return JobClipResponse(
         clip_id=clip.id, job_id=clip.job_id, title=clip.title,
-        start_seconds=clip.start_seconds, end_seconds=clip.end_seconds, created_at=clip.created_at,
+        start_seconds=clip.start_seconds, end_seconds=clip.end_seconds, notes=clip.notes, created_at=clip.created_at,
     )
+
+
+CLIP_NOTES_PRO_MESSAGE = "Clip notes are included with Solo Pro"
+
+
+def _clean_clip_notes(db: Session, user: User, notes: str | None) -> str | None:
+    """Trimmed notes, or None when empty. Writing non-empty notes requires Solo Pro."""
+    cleaned = (notes or "").strip() or None
+    if cleaned and not user_is_pro(db, user.id):
+        raise HTTPException(status_code=403, detail=CLIP_NOTES_PRO_MESSAGE)
+    return cleaned
 
 
 @router.get("/jobs/{job_id}/clips", response_model=list[JobClipResponse])
@@ -532,8 +544,28 @@ def create_job_clip(job_id: str, payload: JobClipRequest, db: Session = Depends(
     duration = job_duration_seconds(job)
     if duration and payload.start_seconds >= duration:
         raise HTTPException(status_code=422, detail="Clip must start within the recording")
-    clip = JobClip(job_id=job_id, title=title, start_seconds=payload.start_seconds, end_seconds=payload.end_seconds)
+    notes = _clean_clip_notes(db, current_user, payload.notes)
+    clip = JobClip(job_id=job_id, title=title, start_seconds=payload.start_seconds, end_seconds=payload.end_seconds, notes=notes)
     db.add(clip)
+    db.commit()
+    db.refresh(clip)
+    return _clip_response(clip)
+
+
+@router.patch("/jobs/{job_id}/clips/{clip_id}", response_model=JobClipResponse)
+def update_job_clip_notes(
+    job_id: str,
+    clip_id: str,
+    payload: JobClipNotesUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> JobClipResponse:
+    """Add, change or clear a clip's notes (owner only; adding or changing needs Solo Pro)."""
+    get_job_or_404(db=db, job_id=job_id, owner_id=current_user.id)
+    clip = db.scalar(select(JobClip).where(JobClip.id == clip_id, JobClip.job_id == job_id))
+    if clip is None:
+        raise HTTPException(status_code=404, detail="Clip not found")
+    clip.notes = _clean_clip_notes(db, current_user, payload.notes)
     db.commit()
     db.refresh(clip)
     return _clip_response(clip)

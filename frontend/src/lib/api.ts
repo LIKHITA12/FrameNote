@@ -200,6 +200,14 @@ export async function createJobClip(jobId: string, payload: JobClipRequest): Pro
   return (await response.json()) as JobClip;
 }
 
+export async function updateJobClipNotes(jobId: string, clipId: string, notes: string): Promise<JobClip> {
+  const response = await authFetch(`${apiBaseUrl}/jobs/${jobId}/clips/${clipId}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }),
+  });
+  if (!response.ok) throw new Error(await errorDetail(response, "Could not save notes"));
+  return (await response.json()) as JobClip;
+}
+
 export async function deleteJobClip(jobId: string, clipId: string): Promise<void> {
   const response = await authFetch(`${apiBaseUrl}/jobs/${jobId}/clips/${clipId}`, { method: "DELETE" });
   if (!response.ok) throw new Error(await errorDetail(response, "Could not remove clip"));
