@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useState } from "react";
 
-import { exchangeSsoCode, login } from "@/lib/api";
+import { exchangeSsoCode, login, NETWORK_ERROR_MESSAGE } from "@/lib/api";
 import { isAuthenticated, startSession } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 import { SsoProvider, startSso } from "@/lib/sso";
@@ -110,8 +110,13 @@ function LoginPageContent() {
       const { accessToken, user } = await login(email, password);
       startSession(accessToken, user.email, remember, user.full_name ?? undefined);
       router.push("/");
-    } catch {
-      setFormError("We couldn't sign you in. Check your details and try again.");
+    } catch (err) {
+      // An unreachable server is not a wrong password; say which one it is.
+      setFormError(
+        err instanceof Error && err.message === NETWORK_ERROR_MESSAGE
+          ? NETWORK_ERROR_MESSAGE
+          : "We couldn't sign you in. Check your details and try again.",
+      );
     } finally {
       setSubmitting(false);
     }

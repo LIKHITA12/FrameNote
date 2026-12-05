@@ -237,6 +237,36 @@ const STATUS_META: Record<JobCreateResponse["status"], { label: string; dot: str
   },
 };
 
+/** Placeholder shaped like the note page (title, chips, video, tabs) while the note loads. */
+function NoteSkeleton() {
+  const block = "animate-pulse rounded-xl bg-core-surface-container";
+  return (
+    <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-x-8" role="status" aria-live="polite">
+      <span className="sr-only">Loading your note…</span>
+      <div className="space-y-4 lg:col-span-7">
+        <div className={`${block} h-9 w-4/5`} />
+        <div className="flex flex-wrap gap-2.5">
+          {[28, 24, 32, 26, 30].map((width, index) => (
+            <div key={index} className={`${block} h-8`} style={{ width: `${width * 4}px` }} />
+          ))}
+        </div>
+        <div className={`${block} aspect-video w-full rounded-2xl`} />
+        <div className={`${block} h-12 w-full rounded-2xl`} />
+        <div className={`${block} h-40 w-full rounded-2xl`} />
+      </div>
+      <div className="space-y-4 lg:col-span-5">
+        <div className="flex flex-wrap justify-end gap-2">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className={`${block} h-8 w-24`} />
+          ))}
+        </div>
+        <div className={`${block} h-12 w-full rounded-2xl`} />
+        <div className={`${block} h-72 w-full rounded-2xl`} />
+      </div>
+    </div>
+  );
+}
+
 function SectionCard({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div
@@ -367,6 +397,8 @@ function InsightsPageContent() {
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [detailedMoments, setDetailedMoments] = useState<DetailedKeyMoment[]>([]);
   const [busy, setBusy] = useState(false);
+  // True until the first load finishes, so a reload shows a skeleton instead of the "no notes" screen.
+  const [initialLoading, setInitialLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTimestamp, setActiveTimestamp] = useState<number | null>(null);
@@ -481,6 +513,7 @@ function InsightsPageContent() {
       }
     } finally {
       setBusy(false);
+      setInitialLoading(false);
     }
   }
 
@@ -1114,11 +1147,13 @@ function InsightsPageContent() {
             <span className="text-core-outline-variant">/</span>
             <Link href={result?.project_id ? `/workspace/history?project=${result.project_id}` : "/workspace/history"} className="font-medium transition-colors hover:text-core-primary">{result?.project_name || "General"}</Link>
             <span className="text-core-outline-variant">/</span>
-            <span className="max-w-[18rem] truncate font-semibold text-core-on-surface">{title}</span>
+            <span className="max-w-[18rem] truncate font-semibold text-core-on-surface">{!result && initialLoading ? "Loading…" : title}</span>
           </nav>
 
           {/* Title & primary actions render inside the content grid when a result exists. */}
-          {!result ? (
+          {!result && initialLoading ? <NoteSkeleton /> : null}
+
+          {!result && !initialLoading ? (
             <div className="mt-3 grid grid-cols-1 items-start gap-4 pb-0 lg:grid-cols-12 lg:gap-8">
               <div className="min-w-0 space-y-2 lg:col-span-7">{titleBlock}</div>
               <div className="self-start lg:col-span-5">{actionsBar}</div>
@@ -1132,10 +1167,14 @@ function InsightsPageContent() {
             </div>
           ) : null}
 
-          {!result ? (
+          {!result && initialLoading ? null : !result ? (
             <SectionCard className="px-6 py-16 text-center">
-              <Icon name="video_library" className="!text-[32px] text-core-outline" />
-              <p className="mt-3 text-sm text-core-on-surface-variant">No notes available yet. Create a job to generate insights.</p>
+              <Icon name={requestedJobId ? "search_off" : "video_library"} className="!text-[32px] text-core-outline" />
+              <p className="mt-3 text-sm text-core-on-surface-variant">
+                {requestedJobId
+                  ? "We couldn't find this note. It may have been deleted, or it isn't shared with you."
+                  : "No notes available yet. Create a job to generate insights."}
+              </p>
               <Link
                 href="/"
                 className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-core-primary px-4 text-sm font-semibold text-core-on-primary"
