@@ -90,6 +90,11 @@ class NotesAndClipsTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as invalid:
             create_job_clip(self.job.id, JobClipRequest(title="Invalid", start_seconds=50, end_seconds=20), db=self.db, current_user=self.owner)
         self.assertEqual(invalid.exception.status_code, 422)
+        moment = create_job_clip(
+            self.job.id, JobClipRequest(title="Bookmark", start_seconds=0, end_seconds=0), db=self.db, current_user=self.owner
+        )
+        self.assertEqual((moment.start_seconds, moment.end_seconds), (0, 0))
+        delete_job_clip(self.job.id, moment.clip_id, db=self.db, current_user=self.owner)
         delete_job_clip(self.job.id, clip.clip_id, db=self.db, current_user=self.owner)
         self.assertEqual(list_job_clips(self.job.id, db=self.db, current_user=self.owner), [])
 

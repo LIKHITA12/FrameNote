@@ -214,7 +214,8 @@ class JobNotesUpdateRequest(BaseModel):
 class JobClipRequest(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     start_seconds: int = Field(ge=0)
-    end_seconds: int = Field(gt=0)
+    # Equal to start_seconds for a single-moment bookmark.
+    end_seconds: int = Field(ge=0)
 
 
 class JobClipResponse(BaseModel):
