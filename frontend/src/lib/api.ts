@@ -48,7 +48,7 @@ export interface AuthResult {
 }
 
 export async function login(email: string, password: string): Promise<AuthResult> {
-  const response = await fetch(`${apiBaseUrl}/auth/login`, {
+  const response = await networkFetch(`${apiBaseUrl}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -61,7 +61,7 @@ export async function login(email: string, password: string): Promise<AuthResult
 }
 
 export async function signup(email: string, password: string, fullName: string): Promise<AuthResult> {
-  const response = await fetch(`${apiBaseUrl}/auth/signup`, {
+  const response = await networkFetch(`${apiBaseUrl}/auth/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password, full_name: fullName }),
@@ -75,7 +75,7 @@ export async function signup(email: string, password: string, fullName: string):
 }
 
 export async function exchangeSsoCode(code: string): Promise<AuthResult> {
-  const response = await fetch(`${apiBaseUrl}/auth/sso/exchange`, {
+  const response = await networkFetch(`${apiBaseUrl}/auth/sso/exchange`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code }),
@@ -89,7 +89,7 @@ export async function exchangeSsoCode(code: string): Promise<AuthResult> {
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  const response = await fetch(`${apiBaseUrl}/auth/forgot-password`, {
+  const response = await networkFetch(`${apiBaseUrl}/auth/forgot-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
@@ -100,7 +100,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 }
 
 export async function confirmPasswordReset(token: string, newPassword: string): Promise<void> {
-  const response = await fetch(`${apiBaseUrl}/auth/reset-password`, {
+  const response = await networkFetch(`${apiBaseUrl}/auth/reset-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token, new_password: newPassword }),
@@ -172,7 +172,7 @@ export async function getJob(jobId: string): Promise<JobCreateResponse> {
   });
 
   if (!response.ok) {
-    throw new Error("Failed to fetch job status");
+    throw new Error("Couldn't load this note's status. Try again in a moment.");
   }
 
   return (await response.json()) as JobCreateResponse;
@@ -617,6 +617,22 @@ function authHeaders(): Record<string, string> {
   return session?.token ? { Authorization: `Bearer ${session.token}` } : {};
 }
 
+export const NETWORK_ERROR_MESSAGE =
+  "Couldn't reach the FrameNote server. Check your internet connection and try again in a moment.";
+
+/**
+ * fetch(), but a request that never gets an answer (offline, server restarting during a deploy,
+ * blocked by the browser) throws a readable message instead of the browser's "Failed to fetch".
+ */
+async function networkFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new Error(NETWORK_ERROR_MESSAGE);
+  }
+}
+
 async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers || {});
   const auth = authHeaders();
@@ -624,7 +640,7 @@ async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     headers.set(key, value);
   }
 
-  const response = await fetch(input, {
+  const response = await networkFetch(input, {
     ...init,
     headers,
   });
