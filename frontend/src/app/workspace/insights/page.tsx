@@ -13,6 +13,7 @@ import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
 import { startContextDrag } from "@/lib/chatDrag";
 import { parseClock } from "@/lib/clipTime";
+import { VideoTimeline } from "@/components/insights/VideoTimeline";
 import { AskVideoDrawer } from "@/components/insights/AskVideoDrawer";
 import { useSidebar } from "@/components/SidebarContext";
 import {
@@ -1239,6 +1240,19 @@ function InsightsPageContent() {
                       {result.source_type === "upload" ? "Uploaded recording" : "Streaming source"}
                     </span>
                   </div>
+                  <VideoTimeline
+                    duration={result.duration_seconds || transcriptSegments[transcriptSegments.length - 1]?.end || 0}
+                    current={playbackSeconds}
+                    clips={clips}
+                    keyPoints={keyPoints}
+                    onSeek={(seconds) => {
+                      // Seek without scrolling to the top: the strip sits right under the video.
+                      setActiveTimestamp(seconds);
+                      setPlaybackSeconds(seconds);
+                      if (result.youtube_video_id) playerRef.current?.seekTo(seconds, true);
+                      else if (videoRef.current) videoRef.current.currentTime = seconds;
+                    }}
+                  />
                 </SectionCard>
 
                 <SectionCard className="space-y-3 p-4">
