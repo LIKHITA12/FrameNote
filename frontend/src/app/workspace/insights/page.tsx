@@ -360,6 +360,8 @@ function InsightsPageContent() {
   // Typed as text so people can enter "2:04"; parsed to seconds with parseClock.
   const [clipStartText, setClipStartText] = useState("00:00");
   const [clipEndText, setClipEndText] = useState("00:30");
+  // "moment" saves a single timestamp (end == start); "range" saves start-end.
+  const [clipMode, setClipMode] = useState<"range" | "moment">("range");
   const [clipBusy, setClipBusy] = useState(false);
   const [clipError, setClipError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
@@ -620,15 +622,16 @@ function InsightsPageContent() {
     setClipEndText(toClock(duration ? Math.max(start + 1, Math.min(start + 30, duration)) : start + 30));
     setClipTitle("");
     setClipError(null);
+    setClipMode("range");
     setClipOpen(true);
   }
 
   const clipStart = parseClock(clipStartText);
-  const clipEnd = parseClock(clipEndText);
+  const clipEnd = clipMode === "moment" ? clipStart : parseClock(clipEndText);
   const clipProblem =
     clipStart === null || clipEnd === null
       ? "Enter times like 2:04 or 1:02:30."
-      : clipEnd <= clipStart
+      : clipMode === "range" && clipEnd <= clipStart
         ? "End must be after start."
         : result?.duration_seconds && clipEnd > result.duration_seconds
           ? `The video ends at ${toClock(result.duration_seconds)}.`
@@ -1209,12 +1212,35 @@ function InsightsPageContent() {
                   </div>
                   {clipOpen ? (
                     <div className="space-y-2 rounded-xl bg-core-surface-container-low p-3">
+                      <div role="radiogroup" aria-label="Clip type" className="inline-flex rounded-lg bg-core-surface-container p-0.5 text-xs font-semibold">
+                        {([
+                          ["range", "timer", "Time range"],
+                          ["moment", "location_on", "Single moment"],
+                        ] as const).map(([mode, icon, label]) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            role="radio"
+                            aria-checked={clipMode === mode}
+                            onClick={() => setClipMode(mode)}
+                            className={`flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
+                              clipMode === mode ? "bg-core-surface-container-lowest text-core-primary shadow-sm" : "text-core-on-surface-variant hover:text-core-on-surface"
+                            }`}
+                          >
+                            <Icon name={icon} className="!text-[14px]" />
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                       <input aria-label="Clip title" value={clipTitle} onChange={(event) => setClipTitle(event.target.value)} maxLength={120} placeholder="Clip title" className="w-full rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-3 py-2 text-sm" />
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-core-on-surface-variant">
-                        {([
-                          ["Start", clipStartText, setClipStartText],
-                          ["End", clipEndText, setClipEndText],
-                        ] as const).map(([label, value, setValue]) => (
+                        {(clipMode === "moment"
+                          ? ([["At", clipStartText, setClipStartText]] as const)
+                          : ([
+                              ["Start", clipStartText, setClipStartText],
+                              ["End", clipEndText, setClipEndText],
+                            ] as const)
+                        ).map(([label, value, setValue]) => (
                           <label key={label} className="flex items-center gap-1.5">
                             {label}
                             <input
@@ -1247,7 +1273,11 @@ function InsightsPageContent() {
                       <div className="flex gap-2"><button type="button" onClick={() => setClipOpen(false)} className="rounded-lg px-3 py-1.5 text-xs font-semibold">Cancel</button><button type="button" onClick={() => void saveClip()} disabled={clipBusy || !clipTitle.trim() || clipProblem !== null} className="rounded-lg bg-core-primary px-3 py-1.5 text-xs font-semibold text-core-on-primary disabled:opacity-50">{clipBusy ? "Saving…" : "Save clip"}</button></div>
                     </div>
                   ) : clipError ? <p role="alert" className="text-xs text-core-error">{clipError}</p> : null}
-                  {clips.length ? <ul className="space-y-1">{clips.map((clip) => <li key={clip.clip_id} className="flex items-center gap-2 rounded-lg bg-core-surface-container-low px-3 py-2 text-xs"><button type="button" onClick={() => seekToSeconds(clip.start_seconds)} className="min-w-0 flex-1 truncate text-left font-semibold text-core-primary" title={`Play from ${toClock(clip.start_seconds)}`}>{toClock(clip.start_seconds)}–{toClock(clip.end_seconds)} · {clip.title}</button>{result.is_owner ? <button type="button" onClick={() => void removeClip(clip.clip_id)} aria-label={`Remove ${clip.title}`} className="font-semibold text-core-error">Remove</button> : null}</li>)}</ul> : <p className="text-xs text-core-on-surface-variant">No clips saved yet.</p>}
+                  {clips.length ? <ul className="space-y-1">{clips.map((clip) => <li key={clip.clip_id} className="flex items-center gap-2 rounded-lg bg-core-surface-container-low px-3 py-2 text-xs"><button type="button" onClick={() => seekToSeconds(clip.start_seconds)} className="min-w-0 flex-1 truncate text-left font-semibold text-core-primary" title={`Play from ${toClock(clip.start_seconds)}`}>{clip.end_seconds === clip.start_seconds ? (
+                    <span className="inline-flex items-center gap-1"><Icon name="location_on" className="!text-[14px]" />{toClock(clip.start_seconds)} · {clip.title}</span>
+                  ) : (
+                    <>{toClock(clip.start_seconds)}–{toClock(clip.end_seconds)} · {clip.title}</>
+                  )}</button>{result.is_owner ? <button type="button" onClick={() => void removeClip(clip.clip_id)} aria-label={`Remove ${clip.title}`} className="font-semibold text-core-error">Remove</button> : null}</li>)}</ul> : <p className="text-xs text-core-on-surface-variant">No clips saved yet.</p>}
                 </SectionCard>
 
                 {/* About this video: channel, date and description from the video page (linked videos) */}

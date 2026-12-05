@@ -526,8 +526,9 @@ def create_job_clip(job_id: str, payload: JobClipRequest, db: Session = Depends(
     if job.status != "completed":
         raise HTTPException(status_code=409, detail="Clips can be saved after processing completes")
     title = payload.title.strip()
-    if not title or payload.end_seconds <= payload.start_seconds:
-        raise HTTPException(status_code=422, detail="Clip needs a title and a positive time range")
+    # end == start saves a single moment (a bookmark) rather than a range.
+    if not title or payload.end_seconds < payload.start_seconds:
+        raise HTTPException(status_code=422, detail="Clip needs a title, and its end can't be before its start")
     duration = job_duration_seconds(job)
     if duration and payload.start_seconds >= duration:
         raise HTTPException(status_code=422, detail="Clip must start within the recording")
