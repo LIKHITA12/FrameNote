@@ -18,7 +18,7 @@ function clock(seconds: number): string {
 }
 
 /** The note as Markdown, built from the page's current copy so it always matches what is on screen. */
-export function reportMarkdown(job: JobCreateResponse, clips: JobClip[] = []): string {
+export function reportMarkdown(job: JobCreateResponse, clips: JobClip[] = [], isPro = false): string {
   const title = line(job.file_name || job.source_url || "Video notes");
   const analysis = job.analysis;
   const sections: string[] = [
@@ -30,17 +30,19 @@ export function reportMarkdown(job: JobCreateResponse, clips: JobClip[] = []): s
     `\n## Summary\n${job.summary || analysis?.overview || ""}`,
   ];
 
+  // The fuller export (video info, speakers, key moments, clips and notes) is a Solo Pro feature.
   const info = job.source_info;
-  if (info && (info.channel || info.published_date || info.description)) {
+  if (isPro && info && (info.channel || info.published_date || info.description)) {
     const meta = [info.channel, info.published_date].filter(Boolean).join(" · ");
     sections.splice(sections.length - 1, 0, `\n## About this video\n${[meta, info.description?.trim()].filter(Boolean).join("\n\n")}`);
   }
 
   if (analysis?.headlines?.length) sections.push(`## Key takeaways\n${bullets(analysis.headlines).join("\n")}`);
+  else if (!isPro && job.key_points.length) sections.push(`## Key takeaways\n${bullets(job.key_points.map((point) => `${point.title}: ${point.description}`)).join("\n")}`);
 
   const people = analysis?.participants?.names ?? [];
   const airtime = job.speaker_airtime ?? [];
-  if (people.length || airtime.length) {
+  if (isPro && (people.length || airtime.length)) {
     const timed = new Set(airtime.map((entry) => entry.speaker.toLowerCase()));
     const lines = [
       ...bullets(people.filter((name) => !timed.has(name.toLowerCase()))),
@@ -49,12 +51,12 @@ export function reportMarkdown(job: JobCreateResponse, clips: JobClip[] = []): s
     sections.push(`## Who was in the video\n${lines.join("\n")}`);
   }
 
-  if (job.key_points.length) {
+  if (isPro && job.key_points.length) {
     const moments = [...job.key_points].sort((a, b) => a.timestamp_seconds - b.timestamp_seconds);
     sections.push(`## Key moments\n${moments.map((point) => `- **${clock(point.timestamp_seconds)}** ${line(point.title)}: ${line(point.description)}`).join("\n")}`);
   }
 
-  if (clips.length) {
+  if (isPro && clips.length) {
     const sorted = [...clips].sort((a, b) => a.start_seconds - b.start_seconds || a.end_seconds - b.end_seconds);
     sections.push(`## Saved clips and notes\n${sorted.map((clip) => {
       const time = clip.end_seconds === clip.start_seconds ? clock(clip.start_seconds) : `${clock(clip.start_seconds)}–${clock(clip.end_seconds)}`;
@@ -90,8 +92,8 @@ export function reportMarkdown(job: JobCreateResponse, clips: JobClip[] = []): s
   return `${sections.filter(Boolean).join("\n\n").trim()}\n`;
 }
 
-export function downloadReportMarkdown(job: JobCreateResponse, clips: JobClip[] = []): void {
-  const content = reportMarkdown(job, clips);
+export function downloadReportMarkdown(job: JobCreateResponse, clips: JobClip[] = [], isPro = false): void {
+  const content = reportMarkdown(job, clips, isPro);
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

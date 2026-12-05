@@ -1157,7 +1157,7 @@ function InsightsPageContent() {
             <button
               type="button"
               onClick={() => {
-                if (result) downloadReportMarkdown(result, clips);
+                if (result) downloadReportMarkdown(result, clips, isPro);
                 setExportOpen(false);
               }}
               disabled={status !== "completed" || !result}
