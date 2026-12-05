@@ -193,13 +193,20 @@ def persist_processed_asset(asset_key: str) -> None:
         logger.exception("Could not copy %s to R2; it will only be served by this machine", asset_key)
 
 
-def presigned_processed_asset_url(asset_key: str, expires_seconds: int = 600) -> str | None:
-    """A short-lived R2 GET link for a frame/PDF this machine doesn't have locally, else None."""
+def presigned_processed_asset_url(
+    asset_key: str, expires_seconds: int = 600, content_disposition: str | None = None
+) -> str | None:
+    """A short-lived R2 GET link for a frame/PDF this machine doesn't have locally, else None.
+
+    content_disposition (e.g. 'attachment; filename="x.pdf"') makes R2 send that header, so the
+    browser saves the file instead of opening it.
+    """
     if build_processed_asset_path(asset_key).is_file() or not _can_use_r2():
         return None
-    return _r2_client().generate_presigned_url(
-        "get_object", Params={"Bucket": settings.r2_bucket, "Key": asset_key}, ExpiresIn=expires_seconds
-    )
+    params = {"Bucket": settings.r2_bucket, "Key": asset_key}
+    if content_disposition:
+        params["ResponseContentDisposition"] = content_disposition
+    return _r2_client().generate_presigned_url("get_object", Params=params, ExpiresIn=expires_seconds)
 
 
 def resolve_processed_asset_path(asset_key: str) -> Path:
