@@ -1,6 +1,7 @@
 import json
 import mimetypes
 import re
+from urllib.parse import quote
 from pathlib import Path
 
 from datetime import datetime
@@ -823,8 +824,25 @@ def _serve_file_with_optional_range(path: Path, request: Request) -> Response:
     return StreamingResponse(iter_range(), status_code=206, media_type=content_type, headers=headers)
 
 
+def _attachment_header(filename: str | None, asset_key: str) -> str:
+    """Content-Disposition that saves the file under a readable, safe name (ASCII + RFC 5987 UTF-8)."""
+    fallback = Path(asset_key).name
+    name = " ".join((filename or fallback).split())[:150] or fallback
+    if not name.lower().endswith(Path(fallback).suffix.lower()):
+        name += Path(fallback).suffix
+    ascii_name = " ".join(re.sub(r'[^A-Za-z0-9 ._()-]', "", name).split()) or fallback
+    return f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(name, safe="")}'
+
+
 @router.get("/assets/{asset_key:path}")
-def get_asset(asset_key: str, request: Request, access_token: str | None = None, db: Session = Depends(get_db)) -> Response:
+def get_asset(
+    asset_key: str,
+    request: Request,
+    access_token: str | None = None,
+    download: bool = False,
+    filename: str | None = None,
+    db: Session = Depends(get_db),
+) -> Response:
     if not access_token:
         raise HTTPException(status_code=401, detail="Asset link required")
     user_id, job_id = decode_asset_token(access_token, asset_key)
@@ -834,10 +852,12 @@ def get_asset(asset_key: str, request: Request, access_token: str | None = None,
     job = get_accessible_job_or_404(db=db, job_id=job_id, user_id=user_id)
     if not asset_belongs_to_job(job, asset_key):
         raise HTTPException(status_code=404, detail="Asset not found")
+    # ?download=1 asks the browser to save the file (e.g. a PDF) instead of opening it in a tab.
+    disposition = _attachment_header(filename, asset_key) if download else None
     if asset_key.startswith("uploads/"):
         redirect_url = presigned_upload_download_url(asset_key)
     else:
-        redirect_url = presigned_processed_asset_url(asset_key)
+        redirect_url = presigned_processed_asset_url(asset_key, content_disposition=disposition)
     if redirect_url:
         # R2 serves the bytes (and Range requests) directly; on Railway the API and worker don't share a disk.
         return RedirectResponse(
@@ -847,4 +867,7 @@ def get_asset(asset_key: str, request: Request, access_token: str | None = None,
         path = resolve_uploaded_object_path(asset_key)
     else:
         path = resolve_processed_asset_path(asset_key)
-    return _serve_file_with_optional_range(path, request)
+    response = _serve_file_with_optional_range(path, request)
+    if disposition:
+        response.headers["Content-Disposition"] = disposition
+    return response

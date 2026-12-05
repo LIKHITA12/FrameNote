@@ -401,6 +401,8 @@ function InsightsPageContent() {
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [detailedMoments, setDetailedMoments] = useState<DetailedKeyMoment[]>([]);
   const [busy, setBusy] = useState(false);
+  // Set when the PDF couldn't be saved automatically; shows a "Save PDF" link (new tab) instead.
+  const [pdfReadyUrl, setPdfReadyUrl] = useState<string | null>(null);
   // True until the first load finishes, so a reload shows a skeleton instead of the "no notes" screen.
   const [initialLoading, setInitialLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
@@ -776,6 +778,36 @@ function InsightsPageContent() {
     return () => window.clearInterval(intervalId);
   }, [result?.youtube_video_id]);
 
+  function pdfDownloadUrl(pdfUrl: string) {
+    // ?download=1 makes the server send the PDF as an attachment, so it saves instead of opening a tab.
+    return `${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(`${title} - FrameNote.pdf`)}`;
+  }
+
+  /**
+   * Save the PDF without leaving the note. Fetch it into the page and save it the way the .md export
+   * does (works on any backend version). If the browser blocks the fetch, show a "Save PDF" link that
+   * opens in a new tab instead of navigating this one.
+   */
+  async function savePdf(pdfUrl: string) {
+    const url = pdfDownloadUrl(pdfUrl);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 120) || "FrameNote report"} - FrameNote.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+      setPdfReadyUrl(null);
+    } catch {
+      setPdfReadyUrl(url);
+    }
+  }
+
   async function onGeneratePdf() {
     if (!result) {
       return;
@@ -785,8 +817,11 @@ function InsightsPageContent() {
     setBusy(true);
     setError(null);
     try {
+      // Always rebuild first so the PDF has the latest clips, notes and ticked action items, then save it.
       const generated = await generatePdf(result.job_id);
-      setResult({ ...result, pdf_url: generated.pdf_url });
+      // Functional update: keep any edits made while the PDF was being built.
+      setResult((current) => (current ? { ...current, pdf_url: generated.pdf_url } : current));
+      await savePdf(generated.pdf_url);
       const latestHistory = await listJobs(50);
       setHistory(latestHistory);
     } catch (pdfError) {
@@ -1104,13 +1139,15 @@ function InsightsPageContent() {
               className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-core-on-surface transition-colors hover:bg-core-surface-container-high disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Icon name="picture_as_pdf" className="!text-[18px] text-core-error" />
-              Generate executive PDF
+              {busy ? "Preparing PDF…" : "Download PDF"}
             </button> : null}
-            {result?.pdf_url ? (
+            {result?.pdf_url && !result.is_owner ? (
+              // Shared viewers can't rebuild the PDF, so they download the owner's latest one.
               <a
-                href={result.pdf_url}
+                href={pdfDownloadUrl(result.pdf_url)}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => setExportOpen(false)}
                 className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-core-on-surface transition-colors hover:bg-core-surface-container-high"
               >
                 <Icon name="download" className="!text-[18px] text-core-primary" />
@@ -1120,7 +1157,7 @@ function InsightsPageContent() {
             <button
               type="button"
               onClick={() => {
-                if (result) downloadReportMarkdown(result);
+                if (result) downloadReportMarkdown(result, clips, isPro);
                 setExportOpen(false);
               }}
               disabled={status !== "completed" || !result}
@@ -1173,6 +1210,25 @@ function InsightsPageContent() {
             <div className="mt-3 grid grid-cols-1 items-start gap-4 pb-0 lg:grid-cols-12 lg:gap-8">
               <div className="min-w-0 space-y-2 lg:col-span-7">{titleBlock}</div>
               <div className="self-start lg:col-span-5">{actionsBar}</div>
+            </div>
+          ) : null}
+
+          {pdfReadyUrl ? (
+            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-core-primary/30 bg-core-primary-fixed px-4 py-3 text-sm text-core-on-surface">
+              <Icon name="picture_as_pdf" className="!text-[20px] text-core-error" />
+              <span className="flex-1">Your PDF is ready.</span>
+              <a
+                href={pdfReadyUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setPdfReadyUrl(null)}
+                className="rounded-lg bg-core-primary px-3 py-1.5 text-xs font-semibold text-core-on-primary"
+              >
+                Save PDF
+              </a>
+              <button type="button" onClick={() => setPdfReadyUrl(null)} aria-label="Dismiss" className="text-core-on-surface-variant hover:text-core-on-surface">
+                <Icon name="close" className="!text-[18px]" />
+              </button>
             </div>
           ) : null}
 

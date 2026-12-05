@@ -155,5 +155,36 @@ class MediaSecurityTests(unittest.TestCase):
             self.assertEqual(self.client.get(target.path).status_code, 401)
 
 
+    def test_download_pdf_builds_report_and_saves_as_attachment(self) -> None:
+        """What "Download PDF" does: POST /pdf as a Pro owner, then GET the link with ?download=1."""
+        from app.models.job_clip import JobClip
+        from app.services.auth import get_user_subscription
+
+        subscription = get_user_subscription(db=self.db, user_id=self.owner.id)
+        subscription.tier, subscription.status = "pro", "active"
+        job = Job(
+            owner_id=self.owner.id, source_type="youtube", source_url="https://www.youtube.com/watch?v=abc123def45",
+            status="completed", file_name="Team sync", summary="We agreed the plan.",
+            analysis_json=json.dumps({"overview": "Plan review", "timeline": [], "action_items": ["Send notes"]}),
+        )
+        self.db.add(job)
+        self.db.flush()
+        self.db.add(JobClip(job_id=job.id, title="Decision", start_seconds=5, end_seconds=5, notes="Remember this"))
+        self.db.commit()
+
+        built = self.client.post(f"/api/v1/jobs/{job.id}/pdf", headers=self._headers(self.owner))
+        self.assertEqual(built.status_code, 200)
+        target = urlsplit(built.json()["pdf_url"])
+
+        opened = self.client.get(f"{target.path}?{target.query}")
+        self.assertNotIn("attachment", opened.headers.get("content-disposition", ""))
+
+        saved = self.client.get(f"{target.path}?{target.query}&download=1&filename=Team%20sync%20-%20FrameNote.pdf")
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.content.startswith(b"%PDF"))
+        self.assertEqual(saved.headers["content-type"], "application/pdf")
+        self.assertIn('attachment; filename="Team sync - FrameNote.pdf"', saved.headers["content-disposition"])
+
+
 if __name__ == "__main__":
     unittest.main()
