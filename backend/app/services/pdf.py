@@ -1,3 +1,5 @@
+import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -52,12 +54,26 @@ def generate_job_pdf(
     action_items = analysis.get("action_items") or []
     terms = analysis.get("terms") or []
 
+    airtime = _json_list(job.speaker_airtime_json)
+    clips = sorted(getattr(job, "clips", None) or [], key=lambda clip: (clip.start_seconds, clip.end_seconds))
+    source_info = _json_dict(getattr(job, "source_info_json", None))
+
     doc.quick_facts([
-        ("How long", _duration_label(analysis.get("duration_seconds"))),
-        ("People in the video", str(participants.get("count") or "Not detected")),
-        ("Parts covered", str(len(timeline) or len(key_points))),
-        ("Questions answered", str(len(questions))),
+        ("How long", _duration_label(analysis.get("duration_seconds") or job.media_duration_seconds)),
+        ("People in the video", str(participants.get("count") or len(airtime) or "Not detected")),
+        ("Key moments", str(len(key_points))),
+        ("Saved clips", str(len(clips))),
     ])
+
+    if source_info.get("channel") or source_info.get("published_date") or source_info.get("description"):
+        doc.section("About this video")
+        meta = " · ".join(item for item in (source_info.get("channel"), _nice_date(source_info.get("published_date"))) if item)
+        if meta:
+            doc.sub_heading(meta)
+        description = str(source_info.get("description") or "").strip()
+        if description:
+            doc.paragraph(description[:700] + ("…" if len(description) > 700 else ""))
+
     doc.section("Summary")
     doc.paragraph(job.summary)
 
@@ -70,10 +86,25 @@ def generate_job_pdf(
         doc.bullets([_item_text(item) for item in headlines])
 
     names = participants.get("names") or []
-    if names:
+    if names or airtime:
         doc.section("Who was in the video")
-        doc.note(f"Names read from: {participants.get('source', 'the recording')}.")
+    if names:
+        doc.note(f"Names from: {participants.get('source', 'the recording')}.")
         doc.name_grid([str(name) for name in names])
+    if airtime:
+        doc.sub_heading("Talk time")
+        for entry in airtime:
+            doc.talk_time(entry)
+
+    if key_points:
+        doc.section("Key moments")
+        for point in sorted(key_points, key=lambda item: item.get("timestamp_seconds") or 0):
+            doc.key_moment(point)
+
+    if clips:
+        doc.section("Saved clips and notes")
+        for clip in clips:
+            doc.clip(clip)
 
     doc.section("What happened, step by step")
     if timeline:
@@ -96,9 +127,27 @@ def generate_job_pdf(
     if decisions:
         doc.section("Rules and decisions shared")
         doc.bullets([_item_text(item) for item in decisions])
-    if action_items:
+    custom_items = [str(item) for item in _json_list(job.custom_action_items_json) if str(item).strip()]
+    all_actions = [_item_text(item) for item in action_items] + custom_items
+    if all_actions:
+        completed = {index for index in _json_list(job.completed_action_items_json) if isinstance(index, int)}
+        details = {
+            str(item.get("title") or "").casefold(): item
+            for item in (analysis.get("action_item_details") or [])
+            if isinstance(item, dict)
+        }
         doc.section("What to do next")
-        doc.bullets([_item_text(item) for item in action_items])
+        doc.note(f"{len(completed & set(range(len(all_actions))))} of {len(all_actions)} done.")
+        for index, text in enumerate(all_actions):
+            detail = details.get(text.casefold()) or {}
+            extra = " · ".join(
+                part for part in (
+                    f"Owner: {detail['owner']}" if detail.get("owner") else "",
+                    f"Due: {detail['due']}" if detail.get("due") else "",
+                    "Added by you" if index >= len(action_items) else "",
+                ) if part
+            )
+            doc.checklist_item(text, done=index in completed, extra=extra)
     if terms:
         doc.section("Words explained in simple English")
         doc.bullets([f"{term.get('term')}: {term.get('meaning')}" for term in terms])
@@ -340,13 +389,19 @@ class _DetailedReport:
         self.c.setFillColor(BRAND_DARK)
         self.c.rect(0, PAGE_HEIGHT - 92, PAGE_WIDTH, 92, fill=1, stroke=0)
         self.c.setFillColor(colors.white)
-        self.c.setFont(BOLD_FONT, 20)
-        self.c.drawString(MARGIN, PAGE_HEIGHT - 42, "FrameNote Video Report")
+        self.c.setFont(BOLD_FONT, 8)
+        self.c.setFillColor(colors.HexColor("#93C5FD"))
+        self.c.drawString(MARGIN, PAGE_HEIGHT - 24, "FRAMENOTE VIDEO REPORT")
+        self.c.setFillColor(colors.white)
+        self.c.setFont(BOLD_FONT, 17)
+        self.c.drawString(MARGIN, PAGE_HEIGHT - 46, _truncate_width(_report_title(self.job), BOLD_FONT, 17, CONTENT_WIDTH))
         self.c.setFont(BODY_FONT, 9)
         self.c.setFillColor(colors.HexColor("#CBD5E1"))
-        source = self.job.source_url or self.job.file_name or "Uploaded media"
-        self.c.drawString(MARGIN, PAGE_HEIGHT - 60, f"Job ID: {self.job.id}")
-        self.c.drawString(MARGIN, PAGE_HEIGHT - 74, f"Source: {source[:90]}")
+        source = self.job.source_url or ("Uploaded file" if self.job.source_type == "upload" else "Video link")
+        self.c.drawString(MARGIN, PAGE_HEIGHT - 64, _truncate_width(f"Source: {source}", BODY_FONT, 9, CONTENT_WIDTH))
+        created = getattr(self.job, "created_at", None)
+        if created:
+            self.c.drawString(MARGIN, PAGE_HEIGHT - 78, f"Created {created.strftime('%b %d, %Y')}")
         self.y = PAGE_HEIGHT - 118
 
     def _footer(self) -> None:
@@ -366,7 +421,7 @@ class _DetailedReport:
         self.c.rect(0, PAGE_HEIGHT - 46, PAGE_WIDTH, 46, fill=1, stroke=0)
         self.c.setFillColor(colors.white)
         self.c.setFont(BOLD_FONT, 11)
-        self.c.drawString(MARGIN, PAGE_HEIGHT - 29, "FrameNote Video Report (continued)")
+        self.c.drawString(MARGIN, PAGE_HEIGHT - 29, _truncate_width(f"{_report_title(self.job)} (continued)", BOLD_FONT, 11, CONTENT_WIDTH))
         self.y = PAGE_HEIGHT - 72
 
     def ensure(self, needed: float) -> None:
@@ -511,6 +566,105 @@ class _DetailedReport:
             self.y -= LINE_HEIGHT
         self._divider()
 
+    def key_moment(self, point: dict[str, Any]) -> None:
+        title = str(point.get("title") or "Key moment")
+        description = str(point.get("description") or "").strip()
+        lines = _wrap_width(description, BODY_FONT, BODY_SIZE, CONTENT_WIDTH - 28) if description else []
+        frame_path = _frame_path(point.get("frame_image_url")) if self.include_frames else None
+        image_width = (CONTENT_WIDTH - 28) * 0.55
+        image_height = image_width * 9 / 16 if frame_path else 0
+        self.ensure(30 + len(lines) * LINE_HEIGHT + image_height)
+        top = self.y
+        self.c.setFont(BOLD_FONT, 10.5)
+        self.c.setFillColor(BRAND_DARK)
+        self.c.drawString(MARGIN + 14, top - 12, _truncate_width(title, BOLD_FONT, 10.5, CONTENT_WIDTH - 110))
+        self._badge(_clock(point.get("timestamp_seconds")), top - 12)
+        self.y = top - 28
+        for line in lines:
+            self.ensure(LINE_HEIGHT)
+            self.c.setFont(BODY_FONT, BODY_SIZE)
+            self.c.setFillColor(TEXT_BODY)
+            self.c.drawString(MARGIN + 14, self.y, line)
+            self.y -= LINE_HEIGHT
+        if frame_path:
+            self.ensure(image_height + 8)
+            try:
+                self.c.drawImage(ImageReader(str(frame_path)), MARGIN + 14, self.y - image_height, width=image_width, height=image_height, preserveAspectRatio=True, anchor="nw")
+                self.y -= image_height + 6
+            except Exception:
+                pass
+        self._divider()
+
+    def clip(self, clip: Any) -> None:
+        moment = clip.end_seconds == clip.start_seconds
+        label = _clock(clip.start_seconds) if moment else _time_range(clip.start_seconds, clip.end_seconds)
+        notes = str(getattr(clip, "notes", None) or "").strip()
+        note_lines = [line for block in notes.splitlines() for line in (_wrap_width(block, BODY_FONT, BODY_SIZE, CONTENT_WIDTH - 40) or [""])]
+        self.ensure(28 + len(note_lines) * LINE_HEIGHT)
+        top = self.y
+        self.c.setFont(BOLD_FONT, 10.5)
+        self.c.setFillColor(BRAND_DARK)
+        prefix = "Bookmark: " if moment else "Clip: "
+        self.c.drawString(MARGIN + 14, top - 12, _truncate_width(prefix + str(clip.title), BOLD_FONT, 10.5, CONTENT_WIDTH - 130))
+        self._badge(label, top - 12)
+        self.y = top - 28
+        if note_lines:
+            block_top = self.y + LINE_HEIGHT - 3
+            for line in note_lines:
+                self.ensure(LINE_HEIGHT)
+                self.c.setFont(BODY_FONT, BODY_SIZE)
+                self.c.setFillColor(TEXT_BODY)
+                self.c.drawString(MARGIN + 24, self.y, line)
+                self.y -= LINE_HEIGHT
+            self.c.setFillColor(BRAND_ACCENT_LIGHT)
+            self.c.rect(MARGIN + 14, self.y + LINE_HEIGHT - 3, 3, max(0, block_top - (self.y + LINE_HEIGHT - 3)), fill=1, stroke=0)
+        self._divider()
+
+    def talk_time(self, entry: dict[str, Any]) -> None:
+        self.ensure(20)
+        name = str(entry.get("speaker") or "Speaker")
+        percent = float(entry.get("percent") or 0)
+        label_width = 150
+        bar_x = MARGIN + label_width
+        bar_width = CONTENT_WIDTH - label_width - 110
+        self.c.setFont(BODY_FONT, BODY_SIZE)
+        self.c.setFillColor(TEXT_BODY)
+        self.c.drawString(MARGIN, self.y, _truncate_width(name, BODY_FONT, BODY_SIZE, label_width - 10))
+        self.c.setFillColor(CARD_BORDER)
+        self.c.roundRect(bar_x, self.y - 1, bar_width, 8, 4, fill=1, stroke=0)
+        self.c.setFillColor(BRAND_ACCENT)
+        self.c.roundRect(bar_x, self.y - 1, max(4, bar_width * min(percent, 100) / 100), 8, 4, fill=1, stroke=0)
+        self.c.setFillColor(TEXT_MUTED)
+        self.c.setFont(BODY_FONT, 8.5)
+        self.c.drawRightString(PAGE_WIDTH - MARGIN, self.y, f"{_duration_label(entry.get('seconds'))} · {percent:g}%")
+        self.y -= 18
+
+    def checklist_item(self, text: str, done: bool, extra: str = "") -> None:
+        lines = _wrap_width(text, BODY_FONT, BODY_SIZE, CONTENT_WIDTH - 20)
+        self.ensure(len(lines) * LINE_HEIGHT + (12 if extra else 0) + 4)
+        box_y = self.y - 1.5
+        self.c.setLineWidth(0.8)
+        self.c.setStrokeColor(BRAND_ACCENT if done else TEXT_MUTED)
+        self.c.setFillColor(BRAND_ACCENT if done else colors.white)
+        self.c.roundRect(MARGIN, box_y, 9, 9, 2, fill=1, stroke=1)
+        if done:
+            self.c.setStrokeColor(colors.white)
+            self.c.setLineWidth(1.4)
+            self.c.line(MARGIN + 2, box_y + 4.5, MARGIN + 4, box_y + 2.2)
+            self.c.line(MARGIN + 4, box_y + 2.2, MARGIN + 7.4, box_y + 7)
+        for line in lines:
+            self.ensure(LINE_HEIGHT)
+            self.c.setFont(BODY_FONT, BODY_SIZE)
+            self.c.setFillColor(TEXT_MUTED if done else TEXT_BODY)
+            self.c.drawString(MARGIN + 16, self.y, line)
+            self.y -= LINE_HEIGHT
+        if extra:
+            self.c.setFont(BODY_FONT, 8)
+            self.c.setFillColor(TEXT_MUTED)
+            self.c.drawString(MARGIN + 16, self.y + 2, extra)
+            self.y -= 11
+        self.y -= 3
+
     def _badge(self, label: str, y: float) -> None:
         width = stringWidth(label, BOLD_FONT, 8) + 14
         x = MARGIN + CONTENT_WIDTH - width
@@ -525,6 +679,40 @@ class _DetailedReport:
         self.c.setLineWidth(0.5)
         self.c.line(MARGIN, self.y - 2, PAGE_WIDTH - MARGIN, self.y - 2)
         self.y -= 14
+
+
+def _nice_date(value: Any) -> str | None:
+    """'2026-08-05' -> 'Aug 5, 2026'; anything unparseable is shown as-is."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.strptime(str(value), "%Y-%m-%d")
+    except ValueError:
+        return str(value)
+    return f"{parsed.strftime('%b')} {parsed.day}, {parsed.year}"
+
+
+def _report_title(job: Job) -> str:
+    title = " ".join(str(job.file_name or "").split())
+    if title:
+        return Path(title).stem if title.lower().endswith((".mp4", ".mov", ".m4a", ".mp3", ".webm", ".mkv")) else title
+    return job.source_url or "Video report"
+
+
+def _json_list(raw: Any) -> list[Any]:
+    try:
+        value = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return []
+    return value if isinstance(value, list) else []
+
+
+def _json_dict(raw: Any) -> dict[str, Any]:
+    try:
+        value = json.loads(raw or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 def _item_text(item: Any) -> str:
