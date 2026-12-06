@@ -142,6 +142,13 @@ class VideoChatServiceTests(unittest.TestCase):
         self.assertEqual([context.label for context in contexts], ["Full detailed notes", "Full detailed notes", "Glossary"])
         self.assertEqual(contexts[1].selected_text, "Second decision")
 
+    def test_dragged_saved_clip_is_kept_as_context(self) -> None:
+        contexts = _clean_contexts(
+            [VideoChatContext(context_id="saved-clips", label="Anything", selected_text="[03:20-03:28] Eye rule: Try tapping")]
+        )
+        self.assertEqual(len(contexts), 1)
+        self.assertEqual(contexts[0].label, "Saved clips")
+
 
 if __name__ == "__main__":
     unittest.main()

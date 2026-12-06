@@ -11,10 +11,10 @@ import { ProductTour, TourStep } from "@/components/ProductTour";
 import { Footer } from "@/components/Footer";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
-import { startContextDrag } from "@/lib/chatDrag";
 import { parseClock } from "@/lib/clipTime";
 import { VideoTimeline } from "@/components/insights/VideoTimeline";
 import { CLIP_NOTES_MAX, ClipList } from "@/components/insights/ClipList";
+import { DragHandle } from "@/components/insights/DragHandle";
 import { AskVideoDrawer } from "@/components/insights/AskVideoDrawer";
 import { useSidebar } from "@/components/SidebarContext";
 import {
@@ -103,30 +103,6 @@ const SPEAKER_COLORS = [
   { bar: "bg-sky-500", dot: "bg-sky-500", avatarBg: "bg-sky-500", avatarText: "text-white" },
   { bar: "bg-rose-400", dot: "bg-rose-400", avatarBg: "bg-rose-400", avatarText: "text-white" },
 ] as const;
-
-/** Grab handle that drags an item onto the Ask this video panel as chat context. */
-function DragHandle({ context, onDragStart }: { context: VideoChatContext; onDragStart: () => void }) {
-  return (
-    <span
-      draggable
-      role="button"
-      tabIndex={-1}
-      aria-label="Drag into Ask this video"
-      title="Drag into Ask this video"
-      onClick={(event) => event.stopPropagation()}
-      onDragStart={(event) => {
-        startContextDrag(event, context);
-        // Drag the whole item, not just the tiny handle.
-        const card = event.currentTarget.closest<HTMLElement>("[data-drag-card]");
-        if (card) event.dataTransfer.setDragImage(card, 24, 24);
-        onDragStart();
-      }}
-      className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded text-core-outline opacity-60 transition hover:bg-core-surface-container-high hover:text-core-primary hover:opacity-100 active:cursor-grabbing"
-    >
-      <Icon name="drag_indicator" className="!text-[18px]" />
-    </span>
-  );
-}
 
 function speakerInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -1422,6 +1398,7 @@ function InsightsPageContent() {
                     onSeek={seekToSeconds}
                     onRemove={(clipId) => void removeClip(clipId)}
                     onSaveNotes={saveClipNotes}
+                    onContextDragStart={onContextDragStart}
                   />
                 </SectionCard>
 

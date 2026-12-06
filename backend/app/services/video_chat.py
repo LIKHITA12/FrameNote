@@ -43,6 +43,7 @@ _CONTEXT_LABELS = {
     "detailed-notes": "Full detailed notes",
     "key-moments": "Key moments",
     "glossary": "Glossary",
+    "saved-clips": "Saved clips",
 }
 
 _STOP_WORDS = {
