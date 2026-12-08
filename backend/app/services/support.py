@@ -30,7 +30,7 @@ SUPPORT_CHANNELS: list[SupportChannel] = [
         icon="headset_mic",
         description="Use the form to report a bug or ask a product question.",
         badge="Form",
-        meta="Replies are not yet automated",
+        meta="We reply by email",
     ),
 ]
 
@@ -75,6 +75,10 @@ def build_support_meta(user: User | None) -> SupportMetaResponse:
     )
 
 
+def topic_label(value: str) -> str:
+    return next((topic.label for topic in SUPPORT_TOPICS if topic.value == value), "General")
+
+
 def create_support_message(db: Session, user: User | None, payload: ContactMessageRequest) -> SupportMessage:
     topic = payload.topic if payload.topic in _TOPIC_VALUES else "general"
     record = SupportMessage(
@@ -88,6 +92,6 @@ def create_support_message(db: Session, user: User | None, payload: ContactMessa
     db.add(record)
     db.commit()
     db.refresh(record)
-    # No transactional email provider is wired up yet; log so local dev can see the routing target.
+    # The route emails the owner (FEEDBACK_NOTIFY_EMAIL) in the background; this log line is the fallback.
     print(f"[support] {topic} message {record.id} from {record.email}")
     return record

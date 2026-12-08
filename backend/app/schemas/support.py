@@ -36,7 +36,7 @@ class SupportMetaResponse(BaseModel):
     faqs: list[SupportFaq]
     status: SystemStatus
     typical_reply: str = "Manual beta support"
-    response_window: str = "Replies are handled manually during the beta."
+    response_window: str = "We read every message and reply by email."
     prefill_name: str | None = None
     prefill_email: str | None = None
 

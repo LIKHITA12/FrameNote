@@ -32,6 +32,26 @@ class FeedbackEmailTests(unittest.TestCase):
         self.assertNotIn("<script>", body["html"])
         self.assertIn("More please", body["text"])
 
+    def test_contact_message_email_goes_to_owner_with_reply_to_sender(self) -> None:
+        with patch.object(settings, "feedback_notify_email", "owner@example.test"), \
+             patch.object(settings, "resend_api_key", "re_test"), \
+             patch("app.services.email.httpx.post", return_value=MagicMock(status_code=200)) as post:
+            sent = email_service.send_contact_notification(
+                topic_label="Billing & License Inquiries", message="Refund <b>please</b>",
+                sender_name="Rohith", sender_email="rohith@example.test",
+            )
+        self.assertTrue(sent)
+        body = post.call_args.kwargs["json"]
+        self.assertEqual(body["reply_to"], "rohith@example.test")
+        self.assertIn("Rohith", body["subject"])
+        self.assertIn("&amp; License", body["html"])
+        self.assertIn("&lt;b&gt;please", body["html"])
+
+    def test_contact_message_not_emailed_without_notify_address(self) -> None:
+        with patch.object(settings, "feedback_notify_email", None), patch("app.services.email.httpx.post") as post:
+            self.assertFalse(email_service.send_contact_notification("General", "Hi", "A", "a@example.test"))
+        post.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
