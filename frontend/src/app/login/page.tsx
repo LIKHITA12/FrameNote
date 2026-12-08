@@ -16,8 +16,8 @@ import { StatusBanner } from "@/components/ui/StatusBanner";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const FEATURE_BADGES = [
-  { label: "AI Video Intelligence 2.0", icon: <path d="M12 2v4m0 12v4M2 12h4m12 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8M5.6 18.4l2.8-2.8m7.2-7.2 2.8-2.8" /> },
-  { label: "Instant Timestamps & Chapters", icon: <path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z" /> },
+  { label: "AI video notes · Now in beta", icon: <path d="M12 2v4m0 12v4M2 12h4m12 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8M5.6 18.4l2.8-2.8m7.2-7.2 2.8-2.8" /> },
+  { label: "Automatic Timestamps & Chapters", icon: <path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z" /> },
   { label: "High-Accuracy Transcription", icon: <path d="m9 12 2 2 4-4m5 2a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z" /> },
 ];
 
@@ -25,14 +25,6 @@ function BadgeIcon({ children }: { children: React.ReactNode }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
       {children}
-    </svg>
-  );
-}
-
-function QuoteIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5 text-brand-light/70">
-      <path d="M7.17 6A5.17 5.17 0 0 0 2 11.17V18h6.83v-6.83H4.5c0-1.47 1.2-2.67 2.67-2.67V6Zm10 0A5.17 5.17 0 0 0 12 11.17V18h6.83v-6.83H14.5c0-1.47 1.2-2.67 2.67-2.67V6Z" />
     </svg>
   );
 }
@@ -181,11 +173,10 @@ function LoginPageContent() {
           </div>
 
           <div className="relative z-10 mt-6 rounded-xl bg-white/10 p-4 backdrop-blur-md">
-            <QuoteIcon />
-            <p className="mt-1.5 text-sm italic leading-snug text-white">
-              &ldquo;A 90-minute recording, distilled into a 2-minute read &mdash; searchable chapters and all.&rdquo;
+            <p className="text-xs font-semibold uppercase tracking-wider text-brand-light">For example</p>
+            <p className="mt-1.5 text-sm leading-snug text-white">
+              A 90-minute meeting becomes a 2-minute read, with searchable chapters and timestamps.
             </p>
-            <p className="mt-2 text-xs text-brand-light">How teams use FrameNote every day</p>
           </div>
         </section>
 
