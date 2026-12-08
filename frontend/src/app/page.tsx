@@ -122,6 +122,7 @@ function DashboardHome() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
+  const [addingProject, setAddingProject] = useState(false);
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -162,6 +163,7 @@ function DashboardHome() {
       setProjects((current) => [...current, project].sort((a, b) => a.name.localeCompare(b.name)));
       setProjectId(project.project_id);
       setNewProjectName("");
+      setAddingProject(false);
       setError(null);
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : "Could not create project.");
@@ -407,13 +409,75 @@ function DashboardHome() {
                 </div>
               ) : null}
               <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2 px-2 text-sm">
-                <label htmlFor="new-note-project" className="font-medium text-core-on-surface-variant">Save to project</label>
-                <select id="new-note-project" value={projectId} onChange={(event) => setProjectId(event.target.value)} className="rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-3 py-2 text-core-on-surface">
-                  <option value="">No project</option>
-                  {projects.map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
-                </select>
-                <input aria-label="New project name" value={newProjectName} onChange={(event) => setNewProjectName(event.target.value)} placeholder="New project name" maxLength={120} className="rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-3 py-2 text-core-on-surface" />
-                <button type="button" onClick={() => void onCreateProject()} disabled={!newProjectName.trim()} className="rounded-lg bg-core-primary-fixed px-3 py-2 font-semibold text-core-primary disabled:opacity-50">Create project</button>
+                <label htmlFor="new-note-project" className="flex items-center gap-1.5 font-medium text-core-on-surface-variant">
+                  <Icon name="folder" className="!text-[18px]" />
+                  Save to
+                </label>
+                {addingProject ? (
+                  <form
+                    className="flex flex-wrap items-center gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void onCreateProject();
+                    }}
+                  >
+                    <input
+                      aria-label="New project name"
+                      value={newProjectName}
+                      onChange={(event) => setNewProjectName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          setAddingProject(false);
+                          setNewProjectName("");
+                        }
+                      }}
+                      placeholder="Project name"
+                      maxLength={120}
+                      autoFocus
+                      className="h-9 w-52 rounded-full border border-core-primary/50 bg-core-surface-container-lowest px-4 text-core-on-surface outline-none ring-core-primary/30 placeholder:text-core-outline focus:ring-2"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newProjectName.trim()}
+                      className="h-9 rounded-full bg-core-primary px-4 font-semibold text-core-on-primary transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Create
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingProject(false);
+                        setNewProjectName("");
+                      }}
+                      className="h-9 rounded-full px-3 font-semibold text-core-on-surface-variant hover:bg-core-surface-container-high"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <div className="relative">
+                      <select
+                        id="new-note-project"
+                        value={projectId}
+                        onChange={(event) => setProjectId(event.target.value)}
+                        className="h-9 cursor-pointer appearance-none rounded-full border border-core-outline-variant/40 bg-core-surface-container-lowest pl-4 pr-9 font-medium text-core-on-surface transition hover:border-core-primary/50"
+                      >
+                        <option value="">General</option>
+                        {projects.map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
+                      </select>
+                      <Icon name="expand_more" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 !text-[18px] text-core-on-surface-variant" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAddingProject(true)}
+                      className="flex h-9 items-center gap-1 rounded-full px-3 font-semibold text-core-primary transition hover:bg-core-primary/10"
+                    >
+                      <Icon name="add" className="!text-[18px]" />
+                      New project
+                    </button>
+                  </>
+                )}
               </div>
               {error ? (
                 <div className="relative z-10 mt-3">

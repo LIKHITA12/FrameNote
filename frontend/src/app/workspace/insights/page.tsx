@@ -1066,12 +1066,21 @@ function InsightsPageContent() {
       <h1 className="font-display text-[32px] font-bold leading-10 tracking-tight text-core-on-surface break-words">{title}</h1>
       <div data-tour="note-meta" className="flex flex-wrap items-center gap-2.5">
         {result?.is_owner ? (
-          <label className="flex items-center gap-2 text-xs font-medium text-core-on-surface-variant">
-            Project
-            <select aria-label="Project for this note" value={result.project_id ?? ""} onChange={(event) => void onAssignProject(event.target.value)} className="rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-2 py-1 text-core-on-surface">
-              <option value="">No project</option>
+          <label
+            title="Move this note to a project"
+            className="relative flex cursor-pointer items-center gap-1 rounded-lg bg-core-surface-container-lowest py-1 pl-2.5 pr-1.5 text-[13px] text-core-on-surface-variant shadow-sm transition focus-within:ring-2 focus-within:ring-core-primary/40 hover:text-core-on-surface"
+          >
+            <Icon name="folder" className="pointer-events-none !text-[16px] text-core-outline" />
+            <select
+              aria-label="Project for this note"
+              value={result.project_id ?? ""}
+              onChange={(event) => void onAssignProject(event.target.value)}
+              className="cursor-pointer appearance-none bg-transparent pr-5 font-medium text-inherit outline-none"
+            >
+              <option value="">General</option>
               {projects.map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
             </select>
+            <Icon name="expand_more" className="pointer-events-none absolute right-1.5 !text-[16px] text-core-outline" />
           </label>
         ) : null}
         <span className="flex items-center gap-1 rounded-lg bg-core-surface-container-lowest px-2.5 py-1 text-[13px] text-core-on-surface-variant shadow-sm">
