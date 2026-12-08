@@ -77,10 +77,11 @@ from app.services.auth import (
     signup_user,
     user_is_pro,
 )
-from app.services.email import email_configured, send_password_reset_email
+from app.services.email import email_configured, send_feedback_notification, send_password_reset_email
 from app.services.billing import create_checkout_url, create_customer_portal_url, handle_webhook_event
 from app.services.feedback import (
     COMMUNITY_PAGE_SIZE,
+    RATING_LABELS,
     build_feedback_meta,
     create_feedback,
     list_public_feedback,
@@ -411,10 +412,21 @@ def list_community_feedback(
 @router.post("/feedback", response_model=FeedbackCreateResponse)
 def submit_feedback(
     payload: FeedbackCreateRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> FeedbackCreateResponse:
     record = create_feedback(db=db, user=current_user, payload=payload)
+    if settings.feedback_notify_email:
+        # Sent after the response, so a slow or failing email never delays the "Thanks" message.
+        background_tasks.add_task(
+            send_feedback_notification,
+            rating=record.rating,
+            rating_label=RATING_LABELS.get(str(record.rating), ""),
+            comment=record.comment,
+            sender_name=(current_user.full_name or "").strip() or current_user.email.split("@")[0],
+            sender_email=current_user.email,
+        )
     return FeedbackCreateResponse(
         feedback_id=record.id,
         message="Thanks! Your rating is now part of the list below.",

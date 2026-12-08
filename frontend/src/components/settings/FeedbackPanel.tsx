@@ -328,7 +328,7 @@ export function FeedbackPanel() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="flex items-center gap-1.5 text-xs text-core-on-surface-variant">
               <Icon name="visibility" className="!text-[14px]" />
-              Your rating and comment appear in the list below, with your first name.
+              Your rating and comment appear in the list below with your first name and last initial (never your email).
             </p>
             <button
               type="submit"
