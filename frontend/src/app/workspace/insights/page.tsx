@@ -1136,11 +1136,11 @@ function InsightsPageContent() {
             <Icon name="group_add" className="!text-[16px]" />Share
           </button>
           {shareOpen ? (
-            <div className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-4 shadow-lg">
-              <p className="mb-2 text-sm font-semibold text-core-on-surface">Share read access</p>
+            <div className="popover-panel absolute right-0 z-40 mt-2 w-72 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-4 shadow-lg">
+              <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-core-on-surface"><Icon name="group_add" className="!text-[18px] text-core-primary" />Share read access</p>
               <p className="mb-3 text-xs text-core-on-surface-variant">The person must already have a FrameNote account.</p>
               <form onSubmit={(event) => { event.preventDefault(); void onShare(); }} className="flex gap-2">
-                <input type="email" aria-label="Collaborator email" value={shareEmail} onChange={(event) => setShareEmail(event.target.value)} placeholder="Email address" className="min-w-0 flex-1 rounded-lg border border-core-outline-variant/30 px-2 py-1.5 text-sm" />
+                <input type="email" aria-label="Collaborator email" value={shareEmail} onChange={(event) => setShareEmail(event.target.value)} placeholder="Email address" className="min-w-0 flex-1 rounded-lg border border-core-outline-variant/40 bg-core-surface-container-lowest px-2.5 py-1.5 text-sm text-core-on-surface placeholder:text-core-outline focus:border-core-primary focus:outline-none" />
                 <button type="submit" disabled={shareBusy || !shareEmail.trim()} className="rounded-lg bg-core-primary px-3 text-xs font-semibold text-core-on-primary disabled:opacity-50">Add</button>
               </form>
               {shareError ? <p role="alert" className="mt-2 text-xs text-core-error">{shareError}</p> : null}
@@ -1181,7 +1181,7 @@ function InsightsPageContent() {
         </button>
 
         {exportOpen ? (
-          <div className="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.1)]">
+          <div className="popover-panel absolute right-0 z-30 mt-2 w-56 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.1)]">
             {result?.is_owner ? <button
               type="button"
               onClick={() => void onGeneratePdf()}
