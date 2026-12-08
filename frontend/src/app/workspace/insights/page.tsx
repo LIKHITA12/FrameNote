@@ -11,10 +11,10 @@ import { ProductTour, TourStep } from "@/components/ProductTour";
 import { Footer } from "@/components/Footer";
 import { AuthGuard } from "@/components/AuthGuard";
 import { useProcessing } from "@/components/ProcessingContext";
-import { startContextDrag } from "@/lib/chatDrag";
 import { parseClock } from "@/lib/clipTime";
 import { VideoTimeline } from "@/components/insights/VideoTimeline";
 import { CLIP_NOTES_MAX, ClipList } from "@/components/insights/ClipList";
+import { DragHandle } from "@/components/insights/DragHandle";
 import { AskVideoDrawer } from "@/components/insights/AskVideoDrawer";
 import { useSidebar } from "@/components/SidebarContext";
 import {
@@ -103,30 +103,6 @@ const SPEAKER_COLORS = [
   { bar: "bg-sky-500", dot: "bg-sky-500", avatarBg: "bg-sky-500", avatarText: "text-white" },
   { bar: "bg-rose-400", dot: "bg-rose-400", avatarBg: "bg-rose-400", avatarText: "text-white" },
 ] as const;
-
-/** Grab handle that drags an item onto the Ask this video panel as chat context. */
-function DragHandle({ context, onDragStart }: { context: VideoChatContext; onDragStart: () => void }) {
-  return (
-    <span
-      draggable
-      role="button"
-      tabIndex={-1}
-      aria-label="Drag into Ask this video"
-      title="Drag into Ask this video"
-      onClick={(event) => event.stopPropagation()}
-      onDragStart={(event) => {
-        startContextDrag(event, context);
-        // Drag the whole item, not just the tiny handle.
-        const card = event.currentTarget.closest<HTMLElement>("[data-drag-card]");
-        if (card) event.dataTransfer.setDragImage(card, 24, 24);
-        onDragStart();
-      }}
-      className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded text-core-outline opacity-60 transition hover:bg-core-surface-container-high hover:text-core-primary hover:opacity-100 active:cursor-grabbing"
-    >
-      <Icon name="drag_indicator" className="!text-[18px]" />
-    </span>
-  );
-}
 
 function speakerInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -403,6 +379,9 @@ function InsightsPageContent() {
   const [busy, setBusy] = useState(false);
   // Set when the PDF couldn't be saved automatically; shows a "Save PDF" link (new tab) instead.
   const [pdfReadyUrl, setPdfReadyUrl] = useState<string | null>(null);
+  // A built PDF waiting for one more click to open the share menu (browsers need a fresh click).
+  const [pdfShareFile, setPdfShareFile] = useState<File | null>(null);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   // True until the first load finishes, so a reload shows a skeleton instead of the "no notes" screen.
   const [initialLoading, setInitialLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
@@ -788,23 +767,85 @@ function InsightsPageContent() {
    * does (works on any backend version). If the browser blocks the fetch, show a "Save PDF" link that
    * opens in a new tab instead of navigating this one.
    */
+  function pdfFileName() {
+    return `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 120) || "FrameNote report"} - FrameNote.pdf`;
+  }
+
+  /** Fetch the built PDF into the page as a File (used to save it and to hand it to the share menu). */
+  async function fetchPdfFile(pdfUrl: string): Promise<File> {
+    const response = await fetch(pdfDownloadUrl(pdfUrl));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    return new File([blob], pdfFileName(), { type: "application/pdf" });
+  }
+
+  function saveFileToDisk(file: File) {
+    const objectUrl = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = file.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+  }
+
   async function savePdf(pdfUrl: string) {
-    const url = pdfDownloadUrl(pdfUrl);
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" }));
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 120) || "FrameNote report"} - FrameNote.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+      saveFileToDisk(await fetchPdfFile(pdfUrl));
       setPdfReadyUrl(null);
     } catch {
-      setPdfReadyUrl(url);
+      setPdfReadyUrl(pdfDownloadUrl(pdfUrl));
+    }
+  }
+
+  function canSharePdf(file: File): boolean {
+    return typeof navigator !== "undefined" && typeof navigator.share === "function" && Boolean(navigator.canShare?.({ files: [file] }));
+  }
+
+  /** Open the device's share menu with the PDF attached (WhatsApp, email, Slack, Drive…). */
+  async function sharePdfFile(file: File) {
+    try {
+      await navigator.share({ files: [file], title, text: `${title} — notes from FrameNote` });
+      setPdfShareFile(null);
+    } catch (shareError) {
+      // Cancelling the share menu is not an error. Anything else (e.g. the click "expired" while the PDF
+      // was being built) keeps a "Share PDF" button on screen so one more click opens the menu.
+      if (shareError instanceof DOMException && shareError.name === "AbortError") {
+        setPdfShareFile(null);
+        return;
+      }
+      setPdfShareFile(file);
+    }
+  }
+
+  async function onSharePdf() {
+    if (!result) return;
+    setExportOpen(false);
+    setBusy(true);
+    setError(null);
+    setPdfNotice(null);
+    try {
+      // Same fresh build as "Download PDF", so the shared copy has the latest edits.
+      const generated = await generatePdf(result.job_id);
+      setResult((current) => (current ? { ...current, pdf_url: generated.pdf_url } : current));
+      let file: File;
+      try {
+        file = await fetchPdfFile(generated.pdf_url);
+      } catch {
+        setPdfReadyUrl(pdfDownloadUrl(generated.pdf_url));
+        return;
+      }
+      if (canSharePdf(file)) {
+        await sharePdfFile(file);
+      } else {
+        saveFileToDisk(file);
+        setPdfNotice("This browser can't open a share menu, so the PDF was saved to Downloads. Attach it in WhatsApp, email or Slack.");
+      }
+    } catch (shareError) {
+      setError(shareError instanceof Error ? shareError.message : "Could not prepare the PDF to share.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -1025,12 +1066,21 @@ function InsightsPageContent() {
       <h1 className="font-display text-[32px] font-bold leading-10 tracking-tight text-core-on-surface break-words">{title}</h1>
       <div data-tour="note-meta" className="flex flex-wrap items-center gap-2.5">
         {result?.is_owner ? (
-          <label className="flex items-center gap-2 text-xs font-medium text-core-on-surface-variant">
-            Project
-            <select aria-label="Project for this note" value={result.project_id ?? ""} onChange={(event) => void onAssignProject(event.target.value)} className="rounded-lg border border-core-outline-variant/30 bg-core-surface-container-lowest px-2 py-1 text-core-on-surface">
-              <option value="">No project</option>
+          <label
+            title="Move this note to a project"
+            className="relative flex cursor-pointer items-center gap-1 rounded-lg bg-core-surface-container-lowest py-1 pl-2.5 pr-1.5 text-[13px] text-core-on-surface-variant shadow-sm transition focus-within:ring-2 focus-within:ring-core-primary/40 hover:text-core-on-surface"
+          >
+            <Icon name="folder" className="pointer-events-none !text-[16px] text-core-outline" />
+            <select
+              aria-label="Project for this note"
+              value={result.project_id ?? ""}
+              onChange={(event) => void onAssignProject(event.target.value)}
+              className="cursor-pointer appearance-none bg-transparent pr-5 font-medium text-inherit outline-none"
+            >
+              <option value="">General</option>
               {projects.map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
             </select>
+            <Icon name="expand_more" className="pointer-events-none absolute right-1.5 !text-[16px] text-core-outline" />
           </label>
         ) : null}
         <span className="flex items-center gap-1 rounded-lg bg-core-surface-container-lowest px-2.5 py-1 text-[13px] text-core-on-surface-variant shadow-sm">
@@ -1141,6 +1191,15 @@ function InsightsPageContent() {
               <Icon name="picture_as_pdf" className="!text-[18px] text-core-error" />
               {busy ? "Preparing PDF…" : "Download PDF"}
             </button> : null}
+            {result?.is_owner ? <button
+              type="button"
+              onClick={() => void onSharePdf()}
+              disabled={status !== "completed" || busy}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-core-on-surface transition-colors hover:bg-core-surface-container-high disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Icon name="share" className="!text-[18px] text-core-primary" />
+              Share PDF
+            </button> : null}
             {result?.pdf_url && !result.is_owner ? (
               // Shared viewers can't rebuild the PDF, so they download the owner's latest one.
               <a
@@ -1210,6 +1269,33 @@ function InsightsPageContent() {
             <div className="mt-3 grid grid-cols-1 items-start gap-4 pb-0 lg:grid-cols-12 lg:gap-8">
               <div className="min-w-0 space-y-2 lg:col-span-7">{titleBlock}</div>
               <div className="self-start lg:col-span-5">{actionsBar}</div>
+            </div>
+          ) : null}
+
+          {pdfShareFile ? (
+            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-core-primary/30 bg-core-primary-fixed px-4 py-3 text-sm text-core-on-surface">
+              <Icon name="share" className="!text-[20px] text-core-primary" />
+              <span className="flex-1">Your PDF is ready to share.</span>
+              <button
+                type="button"
+                onClick={() => void sharePdfFile(pdfShareFile)}
+                className="rounded-lg bg-core-primary px-3 py-1.5 text-xs font-semibold text-core-on-primary"
+              >
+                Share PDF
+              </button>
+              <button type="button" onClick={() => setPdfShareFile(null)} aria-label="Dismiss" className="text-core-on-surface-variant hover:text-core-on-surface">
+                <Icon name="close" className="!text-[18px]" />
+              </button>
+            </div>
+          ) : null}
+
+          {pdfNotice ? (
+            <div className="mb-6 flex items-start gap-3 rounded-xl border border-core-outline-variant/40 bg-core-surface-container-low px-4 py-3 text-sm text-core-on-surface">
+              <Icon name="download_done" className="!text-[20px] text-core-primary" />
+              <span className="flex-1">{pdfNotice}</span>
+              <button type="button" onClick={() => setPdfNotice(null)} aria-label="Dismiss" className="text-core-on-surface-variant hover:text-core-on-surface">
+                <Icon name="close" className="!text-[18px]" />
+              </button>
             </div>
           ) : null}
 
@@ -1422,6 +1508,7 @@ function InsightsPageContent() {
                     onSeek={seekToSeconds}
                     onRemove={(clipId) => void removeClip(clipId)}
                     onSaveNotes={saveClipNotes}
+                    onContextDragStart={onContextDragStart}
                   />
                 </SectionCard>
 

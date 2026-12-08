@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { DragHandle } from "@/components/insights/DragHandle";
 import type { JobClip } from "@/types/job";
 
 export const CLIP_NOTES_MAX = 1000;
@@ -30,6 +31,7 @@ export function ClipList({
   onSeek,
   onRemove,
   onSaveNotes,
+  onContextDragStart,
 }: {
   clips: JobClip[];
   isOwner: boolean;
@@ -37,6 +39,8 @@ export function ClipList({
   onSeek: (seconds: number) => void;
   onRemove: (clipId: string) => void;
   onSaveNotes: (clipId: string, notes: string) => Promise<void>;
+  /** Called when a clip's handle starts dragging toward Ask this video (opens the panel). */
+  onContextDragStart: () => void;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -82,8 +86,17 @@ export function ClipList({
         const open = expanded.has(clip.clip_id);
         const editing = editingId === clip.clip_id;
         return (
-          <li key={clip.clip_id} className="rounded-lg bg-core-surface-container-low px-3 py-2 text-xs">
+          <li key={clip.clip_id} data-drag-card className="rounded-lg bg-core-surface-container-low px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
+              <DragHandle
+                context={{
+                  context_id: "saved-clips",
+                  label: "Saved clips",
+                  // Time, title and the clip's notes, so the chat knows exactly which moment and why it matters.
+                  selected_text: `[${isMoment ? clock(clip.start_seconds) : `${clock(clip.start_seconds)}–${clock(clip.end_seconds)}`}] ${clip.title}${clip.notes ? `: ${clip.notes}` : ""}`.slice(0, 1200),
+                }}
+                onDragStart={onContextDragStart}
+              />
               <button
                 type="button"
                 onClick={() => onSeek(clip.start_seconds)}

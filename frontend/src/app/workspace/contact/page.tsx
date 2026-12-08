@@ -193,8 +193,7 @@ function ContactPageContent() {
                   <div>
                     <h2 className="font-display text-2xl font-bold text-core-on-surface">Send a Message</h2>
                     <p className="mt-1 text-sm text-core-on-surface-variant">
-                      Fill out the details below and we will route your request directly to the appropriate
-                      team specialist.
+                      Tell us what you need. We read every message and reply by email.
                     </p>
                   </div>
                   <Icon name="mail" className="!text-[24px] shrink-0 text-core-primary" />
@@ -206,7 +205,7 @@ function ContactPageContent() {
                     <div>
                       <p className="text-sm font-semibold text-state-on-success-soft">Message sent successfully!</p>
                       <p className="text-sm text-state-on-success-soft">
-                        A member of our team will reach out to {sentTo} shortly.
+                        We&apos;ll reply to {sentTo} by email.
                       </p>
                     </div>
                   </div>

@@ -77,10 +77,16 @@ from app.services.auth import (
     signup_user,
     user_is_pro,
 )
-from app.services.email import email_configured, send_password_reset_email
+from app.services.email import (
+    email_configured,
+    send_contact_notification,
+    send_feedback_notification,
+    send_password_reset_email,
+)
 from app.services.billing import create_checkout_url, create_customer_portal_url, handle_webhook_event
 from app.services.feedback import (
     COMMUNITY_PAGE_SIZE,
+    RATING_LABELS,
     build_feedback_meta,
     create_feedback,
     list_public_feedback,
@@ -102,6 +108,7 @@ from app.services.history import DATE_RANGES, SORT_OPTIONS, list_history
 from app.services.pdf import generate_job_pdf, generate_job_summary_pdf
 from app.services.plans import build_pricing_catalog
 from app.services.support import build_support_meta, create_support_message
+from app.services.support import topic_label as support_topic_label
 from app.services.usage import build_usage_summary, ensure_job_creation_allowed
 from app.services.usage import job_duration_seconds
 from app.services.user_settings import (
@@ -375,16 +382,25 @@ def get_support_meta(current_user: User = Depends(get_current_user)) -> SupportM
 def submit_contact_message(
     payload: ContactMessageRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ContactMessageResponse:
     check_rate_limit("support-user", current_user.id, 10, 3600)
     check_rate_limit("support-ip", request_ip(request), 30, 3600)
     record = create_support_message(db=db, user=current_user, payload=payload)
+    if settings.feedback_notify_email:
+        background_tasks.add_task(
+            send_contact_notification,
+            topic_label=support_topic_label(record.topic),
+            message=record.message,
+            sender_name=record.name or record.email.split("@")[0],
+            sender_email=record.email,
+        )
     return ContactMessageResponse(
         message_id=record.id,
         email=record.email,
-        message="Message sent successfully! A member of our team will reach out shortly.",
+        message="Message sent! We'll reply by email.",
     )
 
 
@@ -411,10 +427,21 @@ def list_community_feedback(
 @router.post("/feedback", response_model=FeedbackCreateResponse)
 def submit_feedback(
     payload: FeedbackCreateRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> FeedbackCreateResponse:
     record = create_feedback(db=db, user=current_user, payload=payload)
+    if settings.feedback_notify_email:
+        # Sent after the response, so a slow or failing email never delays the "Thanks" message.
+        background_tasks.add_task(
+            send_feedback_notification,
+            rating=record.rating,
+            rating_label=RATING_LABELS.get(str(record.rating), ""),
+            comment=record.comment,
+            sender_name=(current_user.full_name or "").strip() or current_user.email.split("@")[0],
+            sender_email=current_user.email,
+        )
     return FeedbackCreateResponse(
         feedback_id=record.id,
         message="Thanks! Your rating is now part of the list below.",
