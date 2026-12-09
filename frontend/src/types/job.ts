@@ -207,6 +207,8 @@ export interface JobCreateResponse {
   youtube_video_id?: string | null;
   youtube_embed_url?: string | null;
   video_url?: string | null;
+  /** Set when the uploaded file was deleted after the plan's retention period; the notes are kept. */
+  upload_removed_at?: string | null;
   transcript_text?: string | null;
   transcription_model?: string | null;
   summary_model?: string | null;

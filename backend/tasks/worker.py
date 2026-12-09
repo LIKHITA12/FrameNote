@@ -44,7 +44,11 @@ celery_app.conf.update(
         "fail-stale-jobs": {
             "task": "tasks.fail_stale_jobs",
             "schedule": float(settings.stale_job_sweep_interval_seconds),
-        }
+        },
+        "sweep-expired-uploads": {
+            "task": "tasks.sweep_expired_uploads",
+            "schedule": float(settings.upload_retention_sweep_interval_seconds),
+        },
     },
 )
 
@@ -251,6 +255,20 @@ def run_local_test_pipeline(job_id: str) -> None:
         export_pdf_to_local_output(pdf_path=pdf_path, job_id=job_id)
     except Exception as exc:
         _fail_job(db, job_id, exc)
+    finally:
+        db.close()
+
+
+@celery_app.task(name="tasks.sweep_expired_uploads")
+def sweep_expired_uploads_task() -> int:
+    """Periodic sweep (celery beat): delete uploaded files past the owner's plan retention; notes stay."""
+    if not settings.upload_retention_enabled:
+        return 0
+    from app.services.retention import sweep_expired_uploads
+
+    db = SessionLocal()
+    try:
+        return sweep_expired_uploads(db=db)
     finally:
         db.close()
 

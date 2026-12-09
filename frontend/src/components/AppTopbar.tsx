@@ -160,7 +160,7 @@ export function AppTopbar() {
           </Link>
         ) : (
           <Link
-            href="/upgrade"
+            href="/workspace/settings?tab=billing"
             className="hidden items-center gap-1.5 rounded-full bg-core-primary-fixed px-3 py-1 text-xs font-semibold text-core-primary transition hover:bg-core-primary-container hover:text-core-on-primary-container sm:inline-flex"
           >
             <Icon name="credit_card" className="!text-[14px]" />
@@ -277,7 +277,7 @@ export function AppTopbar() {
             >
               <p className="truncate px-3 py-2 text-xs text-core-on-surface-variant">{profile?.email ?? "Loading…"}</p>
               <Link
-                href="/upgrade"
+                href={isPro ? "/workspace/settings?tab=billing" : "/upgrade"}
                 role="menuitem"
                 className="block rounded-lg px-3 py-2 text-sm text-core-on-surface hover:bg-core-surface-container-high"
                 onClick={() => setMenuOpen(false)}

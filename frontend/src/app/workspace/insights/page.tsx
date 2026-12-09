@@ -1136,11 +1136,11 @@ function InsightsPageContent() {
             <Icon name="group_add" className="!text-[16px]" />Share
           </button>
           {shareOpen ? (
-            <div className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-4 shadow-lg">
-              <p className="mb-2 text-sm font-semibold text-core-on-surface">Share read access</p>
+            <div className="popover-panel absolute right-0 z-40 mt-2 w-72 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-4 shadow-lg">
+              <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-core-on-surface"><Icon name="group_add" className="!text-[18px] text-core-primary" />Share read access</p>
               <p className="mb-3 text-xs text-core-on-surface-variant">The person must already have a FrameNote account.</p>
               <form onSubmit={(event) => { event.preventDefault(); void onShare(); }} className="flex gap-2">
-                <input type="email" aria-label="Collaborator email" value={shareEmail} onChange={(event) => setShareEmail(event.target.value)} placeholder="Email address" className="min-w-0 flex-1 rounded-lg border border-core-outline-variant/30 px-2 py-1.5 text-sm" />
+                <input type="email" aria-label="Collaborator email" value={shareEmail} onChange={(event) => setShareEmail(event.target.value)} placeholder="Email address" className="min-w-0 flex-1 rounded-lg border border-core-outline-variant/40 bg-core-surface-container-lowest px-2.5 py-1.5 text-sm text-core-on-surface placeholder:text-core-outline focus:border-core-primary focus:outline-none" />
                 <button type="submit" disabled={shareBusy || !shareEmail.trim()} className="rounded-lg bg-core-primary px-3 text-xs font-semibold text-core-on-primary disabled:opacity-50">Add</button>
               </form>
               {shareError ? <p role="alert" className="mt-2 text-xs text-core-error">{shareError}</p> : null}
@@ -1181,7 +1181,7 @@ function InsightsPageContent() {
         </button>
 
         {exportOpen ? (
-          <div className="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.1)]">
+          <div className="popover-panel absolute right-0 z-30 mt-2 w-56 rounded-xl border border-core-outline-variant/20 bg-core-surface-container-lowest p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.1)]">
             {result?.is_owner ? <button
               type="button"
               onClick={() => void onGeneratePdf()}
@@ -1381,8 +1381,17 @@ function InsightsPageContent() {
                         }}
                       />
                     ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-core-inverse-surface text-core-inverse-on-surface">
-                        {keyPoints[0]?.frame_image_url ? (
+                      <div className="relative flex h-full w-full flex-col items-center justify-center gap-2 bg-core-inverse-surface text-core-inverse-on-surface">
+                        {result.upload_removed_at ? (
+                          <div className="flex max-w-sm flex-col items-center gap-2 px-6 text-center">
+                            <Icon name="auto_delete" className="!text-[32px] opacity-80" />
+                            <p className="text-sm font-semibold">The video file was removed</p>
+                            <p className="text-xs leading-relaxed opacity-80">
+                              Uploaded files are kept for 7 days on Free and 90 days on Solo Pro. Your notes, transcript,
+                              key moments and clips are still here.
+                            </p>
+                          </div>
+                        ) : keyPoints[0]?.frame_image_url ? (
                           <img src={keyPoints[0].frame_image_url} alt="Primary frame" className="h-full w-full object-cover opacity-70" />
                         ) : (
                           <>

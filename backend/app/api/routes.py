@@ -109,7 +109,7 @@ from app.services.pdf import generate_job_pdf, generate_job_summary_pdf
 from app.services.plans import build_pricing_catalog
 from app.services.support import build_support_meta, create_support_message
 from app.services.support import topic_label as support_topic_label
-from app.services.usage import build_usage_summary, ensure_job_creation_allowed
+from app.services.usage import build_usage_summary, ensure_job_creation_allowed, ensure_storage_available
 from app.services.usage import job_duration_seconds
 from app.services.user_settings import (
     change_password,
@@ -771,10 +771,16 @@ async def billing_webhook(request: Request, db: Session = Depends(get_db)) -> di
 
 
 @router.post("/uploads/presign", response_model=UploadPresignResponse)
-def presign_upload(payload: UploadPresignRequest, request: Request, current_user: User = Depends(get_current_user_bearer_only)) -> UploadPresignResponse:
+def presign_upload(
+    payload: UploadPresignRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_bearer_only),
+) -> UploadPresignResponse:
     check_rate_limit("upload-user", current_user.id, 30, 3600)
     if payload.file_size > settings.max_upload_bytes:
         raise HTTPException(status_code=413, detail="Upload is too large")
+    ensure_storage_available(db=db, user=current_user, incoming_bytes=payload.file_size)
     allowed_video = {".mp4", ".mov", ".m4v", ".webm", ".avi", ".mkv", ".mpeg", ".mpg", ".wmv"}
     allowed_transcript = {".vtt", ".srt", ".txt", ".docx"}
     suffix = Path(payload.file_name).suffix.lower()

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Logo } from "@/components/Logo";
+import { LEGAL_LINKS } from "@/lib/legal";
 
 const PRODUCT_LINKS = [
   { href: "/", label: "Dashboard" },
@@ -66,8 +67,15 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-8 border-t border-core-outline-variant/25 pt-6 text-sm text-core-on-surface-variant">
-          © {year} FrameNote. All rights reserved.
+        <div className="mt-8 flex flex-col gap-3 border-t border-core-outline-variant/25 pt-6 text-sm text-core-on-surface-variant sm:flex-row sm:items-center sm:justify-between">
+          <span>© {year} FrameNote. All rights reserved.</span>
+          <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-1">
+            {LEGAL_LINKS.map((link) => (
+              <Link key={link.href} href={link.href} className="hover:text-core-primary hover:underline">
+                {link.label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </div>
     </footer>

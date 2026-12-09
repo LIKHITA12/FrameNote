@@ -301,9 +301,19 @@ def change_password(db: Session, user: User, current_password: str, new_password
 
 def delete_account(db: Session, user: User) -> None:
     """Hard-delete the account and everything owned by it."""
+    from app.models.feedback import Feedback
     from app.models.job_collaborator import JobCollaborator
     from app.models.job_clip import JobClip
     from app.models.project import Project
+    from app.services.storage import delete_uploaded_object
+
+    # Uploaded videos and transcript files live in storage, not the database, so remove them too.
+    for upload_key, transcript_key in db.execute(
+        select(Job.upload_object_key, Job.transcript_object_key).where(Job.owner_id == user.id)
+    ).all():
+        for key in (upload_key, transcript_key):
+            if key:
+                delete_uploaded_object(key)
 
     owned_jobs = select(Job.id).where(Job.owner_id == user.id)
     db.execute(delete(JobCollaborator).where(JobCollaborator.user_id == user.id))
@@ -314,6 +324,7 @@ def delete_account(db: Session, user: User) -> None:
     db.execute(delete(Job).where(Job.owner_id == user.id))
     db.execute(delete(Project).where(Project.owner_id == user.id))
     db.execute(delete(SupportMessage).where(SupportMessage.user_id == user.id))
+    db.execute(delete(Feedback).where(Feedback.user_id == user.id))
     db.execute(delete(UserSettings).where(UserSettings.user_id == user.id))
     db.execute(delete(Subscription).where(Subscription.user_id == user.id))
     db.delete(user)

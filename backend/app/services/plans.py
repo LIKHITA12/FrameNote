@@ -58,7 +58,7 @@ _PLANS: list[PricingPlan] = [
             PlanFeature(text="Preview of the detailed analysis"),
             PlanFeature(text="Ask this video: 3 questions per video, 10 per month"),
             PlanFeature(text="Watermarked PDF export"),
-            PlanFeature(text="7-day cloud history retention"),
+            PlanFeature(text="0.5 GB upload storage, files kept 7 days"),
             PlanFeature(text="Self-service support"),
         ],
         cta_label="Current Plan",
@@ -81,7 +81,7 @@ _PLANS: list[PricingPlan] = [
             PlanFeature(text="Ask this video: 300 questions per month"),
             PlanFeature(text="Speaker airtime from supported transcript files"),
             PlanFeature(text="Detailed and summary PDF exports, no watermark"),
-            PlanFeature(text="90-day cloud history retention"),
+            PlanFeature(text="20 GB upload storage, files kept 90 days"),
         ],
         cta_label="Upgrade to Solo Pro",
         cta_action="checkout",
@@ -158,7 +158,11 @@ _COMPARISON: list[ComparisonGroup] = [
         title="3. STORAGE & SUPPORT",
         rows=[
             ComparisonRow(
-                label="Retention period",
+                label="Upload storage",
+                cells=[_text("0.5 GB"), _text("20 GB", highlight=True)],
+            ),
+            ComparisonRow(
+                label="Uploaded files kept (notes are kept)",
                 cells=[_text("7 days"), _text("90 days", highlight=True)],
             ),
             ComparisonRow(
@@ -211,8 +215,10 @@ _FAQS = [
     PlanFaq(
         question="Do you train AI models on my private video recordings or transcripts?",
         answer=(
-            "FrameNote sends only the content needed for transcription and analysis to the configured AI "
-            "provider. The final provider and retention policy will be published before public launch."
+            "No. FrameNote does not train AI models on your content. To make your notes we send only what is "
+            "needed (audio, transcript or video link) to our AI providers, Groq and Google Gemini. Uploaded "
+            "files are deleted after 7 days on Free and 90 days on Solo Pro; your notes stay until you delete "
+            "your account. See the Privacy Policy for details."
         ),
     ),
     PlanFaq(

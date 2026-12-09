@@ -268,6 +268,7 @@ def to_job_response(job: Job, viewer_id: str | None = None) -> JobCreateResponse
         youtube_video_id=job.youtube_video_id,
         youtube_embed_url=job.youtube_embed_url,
         video_url=build_video_url(job, viewer_id),
+        upload_removed_at=job.upload_removed_at,
         transcript_text=job.transcript_text,
         transcription_model=job.transcription_model,
         summary_model=job.summary_model,
