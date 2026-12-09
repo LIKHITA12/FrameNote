@@ -80,6 +80,8 @@ class Job(Base):
     # Pipeline wall-clock, used to report real throughput (processing time vs media runtime) on Settings.
     processing_started_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     processing_completed_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set when the retention sweep deleted the uploaded video/transcript file; the notes stay.
+    upload_removed_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Append-only record of stage transitions (JSON list of {stage, at}), replayed as the live
     # processing log on the Analyzing page. Reset when a job starts or is retried.
     stage_events_json: Mapped[str] = mapped_column(

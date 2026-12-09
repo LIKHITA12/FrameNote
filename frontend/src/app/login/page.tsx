@@ -262,6 +262,13 @@ function LoginPageContent() {
                 Create account
               </Link>
             </p>
+            <p className="mt-4 text-center text-xs text-muted">
+              <Link href="/terms" className="hover:text-brand hover:underline">Terms</Link>
+              {" · "}
+              <Link href="/privacy" className="hover:text-brand hover:underline">Privacy</Link>
+              {" · "}
+              <Link href="/refund-policy" className="hover:text-brand hover:underline">Refunds</Link>
+            </p>
           </div>
           )}
         </section>

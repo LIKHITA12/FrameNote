@@ -1381,8 +1381,17 @@ function InsightsPageContent() {
                         }}
                       />
                     ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-core-inverse-surface text-core-inverse-on-surface">
-                        {keyPoints[0]?.frame_image_url ? (
+                      <div className="relative flex h-full w-full flex-col items-center justify-center gap-2 bg-core-inverse-surface text-core-inverse-on-surface">
+                        {result.upload_removed_at ? (
+                          <div className="flex max-w-sm flex-col items-center gap-2 px-6 text-center">
+                            <Icon name="auto_delete" className="!text-[32px] opacity-80" />
+                            <p className="text-sm font-semibold">The video file was removed</p>
+                            <p className="text-xs leading-relaxed opacity-80">
+                              Uploaded files are kept for 7 days on Free and 90 days on Solo Pro. Your notes, transcript,
+                              key moments and clips are still here.
+                            </p>
+                          </div>
+                        ) : keyPoints[0]?.frame_image_url ? (
                           <img src={keyPoints[0].frame_image_url} alt="Primary frame" className="h-full w-full object-cover opacity-70" />
                         ) : (
                           <>

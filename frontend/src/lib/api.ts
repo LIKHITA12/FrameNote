@@ -428,6 +428,15 @@ export async function createCheckoutSession(
   return (await response.json()) as BillingCheckoutResponse;
 }
 
+/** Dodo's hosted billing page, where a Solo Pro user updates their card, sees invoices or cancels. */
+export async function openBillingPortal(): Promise<BillingCheckoutResponse> {
+  const response = await authFetch(`${apiBaseUrl}/billing/portal-session`, { method: "POST" });
+  if (!response.ok) {
+    throw new Error(await errorDetail(response, "Could not open billing. Please try again."));
+  }
+  return (await response.json()) as BillingCheckoutResponse;
+}
+
 // --- Analysis History -------------------------------------------------------
 
 export async function listHistory(query: HistoryQuery = {}): Promise<HistoryListResponse> {

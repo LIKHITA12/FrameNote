@@ -105,6 +105,10 @@ class Settings(BaseSettings):
     # "FrameNote <onboarding@resend.dev>" and mail only reaches the Resend account owner's own address.
     resend_api_key: str | None = None
     email_from: str = "FrameNote <onboarding@resend.dev>"
+    # Delete uploaded files after the plan's retention period (Free 7 days, Solo Pro 90 days); notes are kept.
+    # Set UPLOAD_RETENTION_ENABLED=false to pause the daily sweep.
+    upload_retention_enabled: bool = True
+    upload_retention_sweep_interval_seconds: int = 6 * 3600
     # Who gets an email for every new rating (Settings > Feedback) and Contact Us message. Unset = no email
     # (both are still saved in the database and logged).
     feedback_notify_email: str | None = None

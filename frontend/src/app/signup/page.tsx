@@ -319,7 +319,17 @@ export default function SignupPage() {
                     onChange={(event) => setAgree(event.target.checked)}
                     className="h-4 w-4 rounded border-border text-brand focus:ring-brand"
                   />
-                  I agree to the terms and privacy policy.
+                  <span>
+                    I agree to the{" "}
+                    <Link href="/terms" target="_blank" className="font-semibold text-brand hover:underline">
+                      Terms of Service
+                    </Link>{" "}
+                    and{" "}
+                    <Link href="/privacy" target="_blank" className="font-semibold text-brand hover:underline">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
                 </label>
                 <p className="min-h-[1rem] text-xs font-medium text-danger">{fieldErrors.agree || " "}</p>
               </div>

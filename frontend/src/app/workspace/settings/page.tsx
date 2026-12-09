@@ -13,6 +13,7 @@ import { useSidebar } from "@/components/SidebarContext";
 import {
   changePassword,
   createCheckoutSession,
+  openBillingPortal,
   deleteAccount,
   getUsageSummary,
   getUserSettings,
@@ -296,8 +297,8 @@ function TierRail({
           </div>
         </dl>
         <p className="mt-3 border-t border-core-outline-variant/25 pt-3 text-[13px] leading-relaxed text-core-on-surface-variant">
-          Free-plan files are retained for 7 days; Solo Pro files are retained for 90 days during beta.
-          Account deletion permanently removes your saved account data.
+          Uploaded video files are kept for 7 days on Free and 90 days on Solo Pro, then deleted. Your notes,
+          transcripts and clips stay. Deleting your account permanently removes everything.
         </p>
       </section>
     </div>
@@ -325,6 +326,8 @@ function SettingsPageContent() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [upgrading, setUpgrading] = useState(false);
+  const [openingBilling, setOpeningBilling] = useState(false);
+  const [billingError, setBillingError] = useState<string | null>(null);
 
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -395,6 +398,18 @@ function SettingsPageContent() {
   function onDiscard() {
     if (settings) setDraft(toDraft(settings));
     setSaveError(null);
+  }
+
+  async function onManageBilling() {
+    setOpeningBilling(true);
+    setBillingError(null);
+    try {
+      const { checkout_url } = await openBillingPortal();
+      window.location.href = checkout_url;
+    } catch (error) {
+      setOpeningBilling(false);
+      setBillingError(error instanceof Error ? error.message : "Could not open billing. Please try again.");
+    }
   }
 
   async function onUpgrade() {
@@ -804,24 +819,46 @@ function SettingsPageContent() {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href="/upgrade"
-                        className="rounded-lg border border-core-outline-variant/30 bg-core-surface px-3.5 py-2 text-sm font-semibold text-core-on-surface transition hover:bg-core-surface-container-high"
-                      >
-                        Manage subscription
-                      </Link>
                       {usage?.tier === "free" ? (
+                        <>
+                          <Link
+                            href="/upgrade"
+                            className="rounded-lg border border-core-outline-variant/30 bg-core-surface px-3.5 py-2 text-sm font-semibold text-core-on-surface transition hover:bg-core-surface-container-high"
+                          >
+                            Compare plans
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={onUpgrade}
+                            disabled={upgrading}
+                            className="rounded-lg bg-core-primary px-3.5 py-2 text-sm font-semibold text-core-on-primary transition hover:bg-core-surface-tint disabled:opacity-60"
+                          >
+                            {upgrading ? "Opening..." : "Upgrade plan"}
+                          </button>
+                        </>
+                      ) : (
                         <button
                           type="button"
-                          onClick={onUpgrade}
-                          disabled={upgrading}
-                          className="rounded-lg bg-core-primary px-3.5 py-2 text-sm font-semibold text-core-on-primary transition hover:bg-core-surface-tint disabled:opacity-60"
+                          onClick={() => void onManageBilling()}
+                          disabled={openingBilling}
+                          className="flex items-center gap-1.5 rounded-lg bg-core-primary px-3.5 py-2 text-sm font-semibold text-core-on-primary transition hover:bg-core-surface-tint disabled:opacity-60"
                         >
-                          {upgrading ? "Opening..." : "Upgrade plan"}
+                          <span className="material-symbols-outlined !text-[18px]" aria-hidden="true">open_in_new</span>
+                          {openingBilling ? "Opening..." : "Manage billing"}
                         </button>
-                      ) : null}
+                      )}
                     </div>
                   </div>
+                  {usage?.tier !== "free" ? (
+                    <p className="mt-2 text-xs text-core-on-surface-variant">
+                      Opens our payment partner, Dodo Payments, where you can update your card, download invoices or
+                      cancel. Choose &ldquo;cancel at next billing date&rdquo; to keep Solo Pro until the period you paid
+                      for ends; &ldquo;cancel now&rdquo; ends it immediately.
+                    </p>
+                  ) : null}
+                  {billingError ? (
+                    <p role="alert" className="mt-2 text-xs font-medium text-core-error">{billingError}</p>
+                  ) : null}
 
                   <dl className="mt-4 grid gap-3 sm:grid-cols-3">
                     {[

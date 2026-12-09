@@ -180,7 +180,7 @@ def create_customer_portal_url(db: Session, user: User) -> str:
     try:
         response = httpx.post(
             f"{DODO_BASE_URLS[settings.dodo_payments_environment]}/customers/{subscription.payment_customer_id}/customer-portal/session",
-            params={"return_url": f"{settings.frontend_base_url.rstrip('/')}/upgrade"},
+            params={"return_url": f"{settings.frontend_base_url.rstrip('/')}/workspace/settings?tab=billing"},
             headers={"Authorization": f"Bearer {settings.dodo_payments_api_key}"},
             timeout=20.0,
         )

@@ -159,6 +159,45 @@ def _meter(used: float, limit: float | None, unit: str, digits: int = 1) -> Usag
     return UsageMeter(used=round(used, digits), limit=limit, unit=unit, percent=percent)
 
 
+def ensure_storage_available(db: Session, user: User, incoming_bytes: int) -> None:
+    """Refuse an upload that would push the account past its plan's storage (Free 0.5 GB, Solo Pro 20 GB)."""
+    subscription = get_user_subscription(db=db, user_id=user.id)
+    tier = subscription.tier if subscription.tier in TIER_QUOTAS else "free"
+    limit_gb = TIER_QUOTAS[tier]["storage_gb"]
+    if limit_gb is None:
+        return
+    jobs = db.scalars(select(Job).where(Job.owner_id == user.id)).all()
+    used = 0
+    backfilled = False
+    for job in jobs:
+        job_bytes, changed = _upload_bytes(job)
+        used += job_bytes
+        backfilled = backfilled or changed
+    if backfilled:
+        db.commit()
+    limit_bytes = int(limit_gb * 1024**3)
+    if used + max(0, incoming_bytes) <= limit_bytes:
+        return
+    from app.services.retention import retention_days_for_tier
+
+    def gb(value: float) -> str:
+        return f"{value / 1024**3:.2f}".rstrip("0").rstrip(".")
+
+    hint = (
+        "Upgrade to Solo Pro for 20 GB, or wait: uploaded files are removed "
+        f"{retention_days_for_tier(tier)} days after upload."
+        if tier == "free"
+        else f"Uploaded files are removed {retention_days_for_tier(tier)} days after upload, which frees space."
+    )
+    raise HTTPException(
+        status_code=413,
+        detail=(
+            f"Not enough storage: this file is {gb(incoming_bytes)} GB and you have "
+            f"{gb(max(0, limit_bytes - used))} GB of {gb(limit_bytes)} GB left. {hint}"
+        ),
+    )
+
+
 def build_usage_summary(db: Session, user: User) -> UsageSummaryResponse:
     subscription = get_user_subscription(db=db, user_id=user.id)
     tier = subscription.tier if subscription.tier in TIER_QUOTAS else "free"

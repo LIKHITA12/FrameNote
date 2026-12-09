@@ -143,6 +143,8 @@ class JobCreateResponse(BaseModel):
     youtube_video_id: str | None = None
     youtube_embed_url: str | None = None
     video_url: str | None = None
+    # When the uploaded file was removed after the plan's retention period (notes are kept).
+    upload_removed_at: datetime | None = None
     transcript_text: str | None = None
     transcription_model: str | None = None
     summary_model: str | None = None

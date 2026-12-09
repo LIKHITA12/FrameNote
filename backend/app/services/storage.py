@@ -136,6 +136,24 @@ def uploaded_object_size(object_key: str) -> int | None:
         return None
 
 
+def delete_uploaded_object(object_key: str) -> bool:
+    """Delete an uploaded file from local disk and R2. True if it is gone (or was never there)."""
+    try:
+        local_path = _local_upload_path(object_key)
+    except HTTPException:
+        return False
+    if local_path.is_file():
+        local_path.unlink()
+    if not _can_use_r2():
+        return True
+    try:
+        # S3/R2 delete is idempotent: deleting a missing key succeeds.
+        _r2_client().delete_object(Bucket=settings.r2_bucket, Key=object_key)
+        return True
+    except Exception:
+        return False
+
+
 def resolve_uploaded_object_path(object_key: str) -> Path:
     """Local path of an upload for the worker pipeline, downloading it from R2 when needed."""
     local_path = _local_upload_path(object_key)
